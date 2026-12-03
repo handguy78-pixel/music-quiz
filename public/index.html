@@ -48,6 +48,14 @@
 
   footer { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 8px 10px; background: var(--ink); color: #FFD23F; text-align: center; font-size: 13px; }
   footer b { display: block; font-size: 22px; font-weight: normal; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .teams button.on { background: #FFD23F; transform: translate(4px, 4px); box-shadow: 0 0 0 var(--ink); }
+  .join-btn:disabled { opacity: .6; cursor: wait; }
+  .admin-link { text-align: center; margin: 22px 0 0; font-size: 15px; }
+  .admin-link a { color: var(--ink); }
+  .toast { position: fixed; left: 12px; right: 12px; top: 12px; padding: 12px 14px; background: var(--ink); color: #FFD23F; border: var(--line); font-size: 17px; line-height: 1.35; z-index: 10; display: none; }
+  .toast.on { display: block; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -92,6 +100,11 @@
   </div>
 </section>
 
+<!-- 진행자 로그인 링크 -->
+<p class="admin-link"><a href="#" id="admin-login">진행자이신가요? Google로 진행자 로그인</a></p>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
 <!-- 5. 아래 고정 띠 -->
 <footer>
   <div>내 조<b id="my-team">3조</b></div>
@@ -99,6 +112,140 @@
   <div>내 점수<b id="my-score">1500</b></div>
   <div>우리 조<b id="team-score">4200</b></div>
 </footer>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInAnonymously,
+         initializeAuth, browserSessionPersistence, browserPopupRedirectResolver,
+         signInWithPopup, GoogleAuthProvider, signOut }
+  from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const firebaseConfig = {
+    apiKey: "AIzaSyC4Bfj8poogbKHok5VjrVWpqhHqoDSN4Sk",
+    authDomain: "music-quiz-da50f.firebaseapp.com",
+    projectId: "music-quiz-da50f",
+    storageBucket: "music-quiz-da50f.firebasestorage.app",
+    messagingSenderId: "953655231586",
+    appId: "1:953655231586:web:57c813a088126dd74fbd3b"
+  };
+
+// 참가자(익명) 로그인
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+
+// 진행자(Google) 로그인은 참가자 로그인과 섞이지 않게 따로 둔다 (host.html과 같은 이름 "host")
+const hostApp = initializeApp(firebaseConfig, "host");
+const hostAuth = initializeAuth(hostApp, { persistence: browserSessionPersistence, popupRedirectResolver: browserPopupRedirectResolver });
+const hostDb = getFirestore(hostApp);
+
+const $ = (s) => document.querySelector(s);
+const PROFILE_KEY = "mq_profile";
+let toastTimer;
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("on"), 5000);
+}
+
+function errorMessage(e, what) {
+  switch (e && e.code) {
+    case "auth/operation-not-allowed":
+    case "auth/admin-restricted-operation":
+      return what === "google"
+        ? "Google 로그인이 꺼져 있어요. 콘솔 → Authentication → 로그인 방법에서 Google을 켜 주세요."
+        : "익명 로그인이 꺼져 있어요. 콘솔 → Authentication → 로그인 방법에서 '익명'을 켜 주세요.";
+    case "auth/popup-closed-by-user":
+    case "auth/cancelled-popup-request": return "로그인 창이 닫혔어요. 다시 눌러 주세요.";
+    case "auth/popup-blocked": return "브라우저가 로그인 창(팝업)을 막았어요. 팝업을 허용해 주세요.";
+    case "auth/unauthorized-domain": return "이 주소가 Firebase 승인된 도메인에 없어요. 콘솔 → Authentication → 설정 → 승인된 도메인에 추가해 주세요.";
+    case "auth/operation-not-supported-in-this-environment": return "이 주소에서는 로그인할 수 없어요. 파일을 직접 열지 말고 localhost나 배포 주소(https)로 열어 주세요.";
+    case "auth/network-request-failed": return "인터넷 연결을 확인해 주세요.";
+    case "permission-denied": return "관리자 확인이 막혔어요. Firestore 보안 규칙에서 admins 문서 읽기를 허용해야 해요.";
+    default: return "로그인에 실패했어요 (" + ((e && (e.code || e.message)) || "알 수 없는 오류") + ")";
+  }
+}
+
+// ---- 참가하기 ----
+const joinBox = $("#join");
+const nickInput = $("#nickname");
+const joinBtn = $("#btn-join");
+const teamBtns = [...document.querySelectorAll(".teams button")];
+let team = 0;
+let joined = false;
+
+function pickTeam(n) {
+  team = n;
+  teamBtns.forEach((b, i) => b.classList.toggle("on", i + 1 === n));
+}
+teamBtns.forEach((b, i) => b.addEventListener("click", () => pickTeam(i + 1)));
+
+function showJoined(p) {
+  joined = true;
+  $("#my-name").textContent = p.nickname;
+  $("#my-team").textContent = p.team + "조";
+  joinBox.hidden = true;
+}
+function loadProfile() {
+  try { return JSON.parse(localStorage.getItem(PROFILE_KEY)); } catch { return null; }
+}
+
+joinBtn.addEventListener("click", async () => {
+  const nickname = nickInput.value.trim();
+  if (!nickname) return toast("닉네임을 적어 주세요.");
+  if (nickname.length > 12) return toast("닉네임은 12자 이내로 적어 주세요.");
+  if (!team) return toast("조를 골라 주세요.");
+  joinBtn.disabled = true;
+  try {
+    const user = auth.currentUser || (await signInAnonymously(auth)).user;
+    const profile = { uid: user.uid, nickname, team };
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+    showJoined(profile);
+  } catch (e) {
+    toast(errorMessage(e, "anonymous"));
+  } finally {
+    joinBtn.disabled = false;
+  }
+});
+
+// 닉네임 바꾸기: 참가 폼을 다시 열고 지금 값을 채운다
+$("#btn-rename").addEventListener("click", () => {
+  const p = loadProfile();
+  if (p) { nickInput.value = p.nickname; pickTeam(p.team); }
+  joinBox.hidden = false;
+  joinBtn.textContent = joined ? "변경하기" : "참가하기";
+  nickInput.focus();
+  joinBox.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+// 같은 휴대폰으로 다시 열면 이어서 (익명 로그인은 브라우저에 남아 있다)
+onAuthStateChanged(auth, (user) => {
+  const p = loadProfile();
+  if (user && p && p.uid === user.uid && !joined) showJoined(p);
+});
+
+// ---- 진행자 로그인 ----
+$("#admin-login").addEventListener("click", async (ev) => {
+  ev.preventDefault();
+  try {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    const cred = await signInWithPopup(hostAuth, provider);
+    const snap = await getDoc(doc(hostDb, "admins", cred.user.uid));
+    if (snap.exists()) {
+      location.href = "host.html";
+    } else {
+      await signOut(hostAuth);
+      toast("관리자로 등록된 계정이 아니에요.");
+    }
+  } catch (e) {
+    if (hostAuth.currentUser) await signOut(hostAuth).catch(() => {});
+    toast(errorMessage(e, "google"));
+  }
+});
+</script>
 
 </body>
 </html>
