@@ -4,24 +4,56 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=1280">
 <title>라이브 음악 퀴즈 · 진행자</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&display=swap" rel="stylesheet">
 <style>
+  :root {
+    --ink: #000;
+    --red: #FF5A5F; --blue: #3D7BFF; --green: #2EC27E; --purple: #9B5DE5;
+    --line: 4px solid var(--ink);
+    --shadow: 6px 6px 0 var(--ink);
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; width: 1280px; height: 720px; font-family: system-ui, sans-serif; display: grid; grid-template-rows: 1fr 90px; }
-  main { display: grid; grid-template-columns: 1fr 380px; gap: 16px; padding: 16px; min-height: 0; }
-  .box { border: 1px dashed #888; padding: 12px; }
-  .label { font-size: 13px; color: #888; margin-bottom: 8px; }
-  .left { display: grid; grid-template-rows: 1fr auto; gap: 16px; min-height: 0; }
-  .cassette { display: grid; place-items: center; font-size: 28px; color: #888; }
-  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .choices div { border: 1px solid #333; padding: 18px; font-size: 26px; }
+  body {
+    margin: 0; width: 1280px; height: 720px; overflow: hidden;
+    font-family: "Do Hyeon", system-ui, sans-serif; color: var(--ink);
+    background: repeating-conic-gradient(#FFD23F 0deg 10deg, #FFC300 10deg 20deg);
+    display: grid; grid-template-rows: 1fr 84px;
+  }
+  main { display: grid; grid-template-columns: 1fr 380px; gap: 20px; padding: 18px 20px 12px; min-height: 0; }
+  .box { background: #fff; border: var(--line); box-shadow: var(--shadow); padding: 12px 14px; }
+  .label { font-size: 16px; margin-bottom: 6px; }
+
+  .left { display: grid; grid-template-rows: 1fr auto; gap: 18px; min-height: 0; }
+  .cassette { display: grid; place-items: center; font-size: 34px; text-align: center; background: #FFF8D6; }
+  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .choices div { display: flex; align-items: center; gap: 14px; border: var(--line); box-shadow: var(--shadow); padding: 16px 18px; font-size: 32px; }
+  .choices .shape { font-size: 40px; line-height: 1; }
+  .c1 { background: var(--red); } .c2 { background: var(--blue); } .c3 { background: var(--green); } .c4 { background: var(--purple); }
+
   .right { display: grid; grid-template-rows: auto auto 1fr auto; gap: 12px; min-height: 0; }
-  .big { font-size: 56px; font-weight: bold; }
-  table { width: 100%; border-collapse: collapse; font-size: 20px; }
-  td { border-bottom: 1px solid #ccc; padding: 4px 6px; }
-  td:last-child { text-align: right; }
-  .qr { height: 140px; display: grid; place-items: center; border: 1px solid #333; color: #888; }
-  nav { display: flex; gap: 8px; align-items: center; padding: 0 16px; border-top: 1px solid #333; background: #eee; }
-  nav button { flex: 1; height: 56px; font-size: 18px; }
+  .time { font-size: 72px; line-height: 1; color: #E5171F; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
+  .time small { font-size: 30px; color: var(--ink); -webkit-text-stroke: 0; }
+  .big { font-size: 40px; line-height: 1.1; }
+  .bars { display: grid; gap: 5px; }
+  .bar { display: grid; grid-template-columns: 34px 1fr 56px; align-items: center; gap: 8px; font-size: 18px; }
+  .bar .track { height: 20px; border: 3px solid var(--ink); background: #fff; }
+  .bar .fill { height: 100%; background: var(--red); border-right: 3px solid var(--ink); }
+  .bar:nth-child(2) .fill { background: var(--blue); }
+  .bar:nth-child(3) .fill { background: var(--green); }
+  .bar:nth-child(4) .fill { background: var(--purple); }
+  .bar:nth-child(5) .fill { background: #FF9F1C; }
+  .bar:nth-child(6) .fill { background: #00B8D9; }
+  .bar .num { text-align: right; }
+  .qr { height: 100px; display: grid; place-items: center; font-size: 20px; text-align: center; }
+
+  nav { display: flex; gap: 10px; align-items: center; padding: 0 20px 12px; }
+  nav button { flex: 1; height: 62px; font-family: inherit; font-size: 20px; color: var(--ink); background: #fff; border: var(--line); box-shadow: 4px 4px 0 var(--ink); cursor: pointer; }
+  nav button:active { transform: translate(4px, 4px); box-shadow: 0 0 0 var(--ink); }
+  nav button.go { background: var(--green); }
+  nav button.stop { background: var(--red); }
+  nav button.reveal { background: var(--ink); color: #FFD23F; }
 </style>
 </head>
 <body>
@@ -30,13 +62,13 @@
   <!-- 왼쪽: 문제 영역 -->
   <div class="left">
     <div class="box cassette" id="cassette">
-      [카세트 그림 자리] · 문제 3
+      [카세트 그림 자리]<br>문제 3
     </div>
     <div class="choices" id="choices">
-      <div>① 거짓말 · 빅뱅</div>
-      <div>② Gee · 소녀시대</div>
-      <div>③ Nobody · 원더걸스</div>
-      <div>④ Shock · 비스트</div>
+      <div class="c1"><span class="shape">▲</span>거짓말 · 빅뱅</div>
+      <div class="c2"><span class="shape">◆</span>Gee · 소녀시대</div>
+      <div class="c3"><span class="shape">●</span>Nobody · 원더걸스</div>
+      <div class="c4"><span class="shape">■</span>Shock · 비스트</div>
     </div>
   </div>
 
@@ -44,7 +76,7 @@
   <div class="right">
     <div class="box">
       <div class="label">남은 시간</div>
-      <div class="big" id="time">20초</div>
+      <div class="time" id="time">20<small>초</small></div>
     </div>
     <div class="box">
       <div class="label">답한 사람 수</div>
@@ -52,25 +84,25 @@
     </div>
     <div class="box">
       <div class="label">조별 점수</div>
-      <table id="scores">
-        <tr><td>1조</td><td>3800</td></tr>
-        <tr><td>2조</td><td>4100</td></tr>
-        <tr><td>3조</td><td>2900</td></tr>
-        <tr><td>4조</td><td>4200</td></tr>
-        <tr><td>5조</td><td>3500</td></tr>
-        <tr><td>6조</td><td>3000</td></tr>
-      </table>
+      <div class="bars" id="scores">
+        <div class="bar"><span>1조</span><div class="track"><div class="fill" style="width:90%"></div></div><span class="num">3800</span></div>
+        <div class="bar"><span>2조</span><div class="track"><div class="fill" style="width:98%"></div></div><span class="num">4100</span></div>
+        <div class="bar"><span>3조</span><div class="track"><div class="fill" style="width:69%"></div></div><span class="num">2900</span></div>
+        <div class="bar"><span>4조</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="num">4200</span></div>
+        <div class="bar"><span>5조</span><div class="track"><div class="fill" style="width:83%"></div></div><span class="num">3500</span></div>
+        <div class="bar"><span>6조</span><div class="track"><div class="fill" style="width:71%"></div></div><span class="num">3000</span></div>
+      </div>
     </div>
-    <div class="qr" id="qr">참가 QR 자리</div>
+    <div class="box qr" id="qr">참가 QR 자리</div>
   </div>
 </main>
 
 <!-- 맨 아래 진행 버튼 줄 -->
 <nav>
   <button type="button">대기 화면</button>
-  <button type="button">문제 시작</button>
-  <button type="button">마감</button>
-  <button type="button">정답 공개</button>
+  <button type="button" class="go">문제 시작</button>
+  <button type="button" class="stop">마감</button>
+  <button type="button" class="reveal">정답 공개</button>
   <button type="button">음악 재생</button>
   <button type="button">댄스 보너스</button>
   <button type="button">게임 끝</button>
