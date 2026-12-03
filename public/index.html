@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>라이브 음악 퀴즈</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; padding-bottom: 80px; }
+  section { padding: 12px 16px; border-bottom: 1px dashed #aaa; }
+  .label { font-size: 12px; color: #888; margin-bottom: 6px; }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid #333; }
+  header h1 { font-size: 18px; margin: 0; }
+  input[type=text] { width: 100%; box-sizing: border-box; padding: 10px; font-size: 16px; }
+  .teams { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+  .teams button, .choices button { padding: 12px; font-size: 16px; }
+  .join-btn { width: 100%; padding: 14px; font-size: 18px; }
+  .meta { display: flex; justify-content: space-between; font-size: 16px; }
+  .choices { display: grid; gap: 10px; }
+  .choices button { text-align: left; padding: 16px; }
+  footer { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 10px 12px; background: #eee; border-top: 1px solid #333; font-size: 14px; text-align: center; }
+  footer b { display: block; font-size: 18px; }
+</style>
+</head>
+<body>
+
+<!-- 1. 머리글 -->
+<header>
+  <h1>라이브 음악 퀴즈</h1>
+  <button type="button" id="btn-rename">닉네임 바꾸기</button>
+</header>
+
+<!-- 2. 참가하기 -->
+<section id="join">
+  <div class="label">참가하기</div>
+  <input type="text" id="nickname" maxlength="12" placeholder="닉네임 (12자 이내)">
+  <div class="teams">
+    <button type="button">1조</button>
+    <button type="button">2조</button>
+    <button type="button">3조</button>
+    <button type="button">4조</button>
+    <button type="button">5조</button>
+    <button type="button">6조</button>
+  </div>
+  <button type="button" class="join-btn" id="btn-join">참가하기</button>
+</section>
+
+<!-- 3. 문제 카드 -->
+<section id="question">
+  <div class="label">문제 카드</div>
+  <div class="meta">
+    <span>문제 <b id="q-no">3</b></span>
+    <span>시대 <b id="q-era">2000년대</b></span>
+    <span>남은 시간 <b id="q-time">20</b>초</span>
+  </div>
+</section>
+
+<!-- 4. 보기 버튼 4개 -->
+<section id="choices-wrap">
+  <div class="label">보기</div>
+  <div class="choices">
+    <button type="button">① 거짓말 · 빅뱅</button>
+    <button type="button">② Gee · 소녀시대</button>
+    <button type="button">③ Nobody · 원더걸스</button>
+    <button type="button">④ Shock · 비스트</button>
+  </div>
+</section>
+
+<!-- 5. 아래 고정 띠 -->
+<footer>
+  <div>내 조<b id="my-team">3조</b></div>
+  <div>이름<b id="my-name">별명</b></div>
+  <div>내 점수<b id="my-score">1500</b></div>
+  <div>우리 조<b id="team-score">4200</b></div>
+</footer>
+
+</body>
+</html>

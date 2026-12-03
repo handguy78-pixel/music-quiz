@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>라이브 음악 퀴즈 · 진행자</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 1280px; height: 720px; font-family: system-ui, sans-serif; display: grid; grid-template-rows: 1fr 90px; }
+  main { display: grid; grid-template-columns: 1fr 380px; gap: 16px; padding: 16px; min-height: 0; }
+  .box { border: 1px dashed #888; padding: 12px; }
+  .label { font-size: 13px; color: #888; margin-bottom: 8px; }
+  .left { display: grid; grid-template-rows: 1fr auto; gap: 16px; min-height: 0; }
+  .cassette { display: grid; place-items: center; font-size: 28px; color: #888; }
+  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .choices div { border: 1px solid #333; padding: 18px; font-size: 26px; }
+  .right { display: grid; grid-template-rows: auto auto 1fr auto; gap: 12px; min-height: 0; }
+  .big { font-size: 56px; font-weight: bold; }
+  table { width: 100%; border-collapse: collapse; font-size: 20px; }
+  td { border-bottom: 1px solid #ccc; padding: 4px 6px; }
+  td:last-child { text-align: right; }
+  .qr { height: 140px; display: grid; place-items: center; border: 1px solid #333; color: #888; }
+  nav { display: flex; gap: 8px; align-items: center; padding: 0 16px; border-top: 1px solid #333; background: #eee; }
+  nav button { flex: 1; height: 56px; font-size: 18px; }
+</style>
+</head>
+<body>
+
+<main>
+  <!-- 왼쪽: 문제 영역 -->
+  <div class="left">
+    <div class="box cassette" id="cassette">
+      [카세트 그림 자리] · 문제 3
+    </div>
+    <div class="choices" id="choices">
+      <div>① 거짓말 · 빅뱅</div>
+      <div>② Gee · 소녀시대</div>
+      <div>③ Nobody · 원더걸스</div>
+      <div>④ Shock · 비스트</div>
+    </div>
+  </div>
+
+  <!-- 오른쪽: 상태 -->
+  <div class="right">
+    <div class="box">
+      <div class="label">남은 시간</div>
+      <div class="big" id="time">20초</div>
+    </div>
+    <div class="box">
+      <div class="label">답한 사람 수</div>
+      <div class="big" id="answered">12 / 30</div>
+    </div>
+    <div class="box">
+      <div class="label">조별 점수</div>
+      <table id="scores">
+        <tr><td>1조</td><td>3800</td></tr>
+        <tr><td>2조</td><td>4100</td></tr>
+        <tr><td>3조</td><td>2900</td></tr>
+        <tr><td>4조</td><td>4200</td></tr>
+        <tr><td>5조</td><td>3500</td></tr>
+        <tr><td>6조</td><td>3000</td></tr>
+      </table>
+    </div>
+    <div class="qr" id="qr">참가 QR 자리</div>
+  </div>
+</main>
+
+<!-- 맨 아래 진행 버튼 줄 -->
+<nav>
+  <button type="button">대기 화면</button>
+  <button type="button">문제 시작</button>
+  <button type="button">마감</button>
+  <button type="button">정답 공개</button>
+  <button type="button">음악 재생</button>
+  <button type="button">댄스 보너스</button>
+  <button type="button">게임 끝</button>
+  <button type="button">문제·음악 설정</button>
+</nav>
+
+</body>
+</html>
