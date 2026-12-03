@@ -280,7 +280,23 @@ function renderGame() {
   $("#notice").textContent = msg;
 }
 
+// 진행자가 조 개수를 줄여서 내 조가 없어졌으면 조를 다시 고르게 한다
+const teamGone = () => !!me && !!live && Array.isArray(live.teams) && !live.teams.includes(me.team);
+let goneNotified = false;
+
 function renderMe() {
+  if (teamGone()) {
+    if (!goneNotified) {
+      goneNotified = true;
+      formOpen = true;
+      nickInput.value = me.name;
+      team = "";
+      joinBtn.textContent = "조 다시 고르기";
+      toast("조가 바뀌었어요. 조를 다시 골라 주세요.");
+    }
+  } else {
+    goneNotified = false;
+  }
   joinBox.hidden = !!me && !formOpen;
   $("#my-name").textContent = me ? me.name : "-";
   $("#my-team").textContent = me ? me.team : "-";
@@ -303,7 +319,7 @@ function watchTeam(t) {
 
 // ---- 게임 상태 듣기 (games/live) ----
 onSnapshot(doc(db, "games", "live"),
-  (snap) => { live = snap.exists() ? snap.data() : null; renderTeams(); renderGame(); },
+  (snap) => { live = snap.exists() ? snap.data() : null; renderMe(); },
   (e) => toast(errorMessage(e)));
 setInterval(() => { if (status() === "playing") renderGame(); }, 250);
 
