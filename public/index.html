@@ -297,7 +297,13 @@ function renderTeams(){
   });
 }
 
+let teamGoneToasted = false;
 function renderMe(){
+  // 진행자가 조 개수를 줄여서 내 조가 없어졌으면, 조를 다시 고르게 함
+  if (me && live && !teamList().includes(me.team)) {
+    if (!editing) { editing = true; team = null; $('#nick').value = me.name; }
+    if (!teamGoneToasted) { teamGoneToasted = true; toast('내 조가 없어졌어요. 조를 다시 골라 주세요.'); }
+  } else teamGoneToasted = false;
   $('#fName').textContent = me ? me.name : '-';
   $('#fTeam').textContent = me ? me.team : '-';
   $('#fScore').textContent = me ? (me.score ?? 0) : '-';
@@ -323,7 +329,7 @@ function watchTeamScore(t){
 
 // 게임 상태 실시간 듣기
 onSnapshot(doc(db, 'games', 'live'),
-  (snap) => { live = snap.exists() ? snap.data() : null; renderTeams(); renderGame(); },
+  (snap) => { live = snap.exists() ? snap.data() : null; renderMe(); },
   (e) => toast(errorMessage(e)));
 setInterval(() => { if (status() === 'playing') renderGame(); }, 250);
 

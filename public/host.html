@@ -91,8 +91,43 @@ nav button.reveal{background:var(--red); color:#fff; border-color:var(--red)}
   font-family:inherit; font-size:1.5rem; color:#fff; background:var(--red); cursor:pointer;
   border:4px solid var(--navy); border-radius:16px; padding:14px 32px; box-shadow:4px 4px 0 var(--navy);
 }
-body:not([data-auth="in"]) #login{display:flex}
+body[data-auth="out"] #login{display:flex}
 body:not([data-auth="in"]) .top, body:not([data-auth="in"]) nav{display:none}
+#denied{display:none; position:absolute; inset:0; flex-direction:column; align-items:center; justify-content:center; gap:16px; text-align:center}
+#denied h1{margin:0; font-weight:400; font-size:2.4rem}
+#denied code{font-size:1.1rem; background:#fff; border:3px solid var(--navy); border-radius:10px; padding:8px 14px}
+#denied button, .drawer button{
+  font-family:inherit; font-size:1.15rem; color:var(--navy); background:#fff; cursor:pointer;
+  border:3px solid var(--navy); border-radius:12px; padding:8px 16px; box-shadow:2px 2px 0 var(--navy);
+}
+body[data-auth="denied"] #denied{display:flex}
+
+/* 보기 안 글자·인원 */
+.choice .ct{flex:1}
+.choice .cnt{display:none; background:var(--navy); color:#fff; border-radius:999px; padding:2px 12px; font-size:1.1rem}
+body[data-state="reveal"] .choice .cnt{display:block}
+
+/* 대기 화면: 조별 참가 인원, 방금 들어온 닉네임 */
+#lobbyPanel{display:none; height:150px; overflow:hidden}
+#lobbyPanel h3{font-size:1.1rem; margin-bottom:6px}
+.chips{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px}
+.chips span{background:var(--paper); border:2px solid var(--navy); border-radius:999px; padding:2px 10px; font-size:1.05rem}
+body[data-state="lobby"] #lobbyPanel, body[data-state="end"] #lobbyPanel{display:block}
+body[data-state="lobby"] #choices, body[data-state="end"] #choices{display:none}
+
+/* 서랍: 문제·음악 설정 */
+.drawer{
+  position:absolute; top:0; right:0; width:430px; height:640px; z-index:8; overflow:auto;
+  background:#fff; border-left:8px solid var(--frame); padding:14px 16px; transform:translateX(105%); transition:transform .25s;
+}
+.drawer.on{transform:none}
+.drawer h3{font-size:1.3rem; margin:12px 0 6px}
+.drawer textarea{width:100%; height:150px; font-family:inherit; font-size:.95rem; padding:8px; border:3px solid var(--navy); border-radius:10px}
+.drawer .row{display:flex; align-items:center; gap:8px; margin:6px 0; flex-wrap:wrap}
+.drawer .hint{font-size:.85rem; color:var(--frame); margin:2px 0}
+.drawer button:disabled{opacity:.4; cursor:default}
+.drawer .danger{background:var(--red); color:#fff}
+#teamN{font-size:1.5rem; min-width:2ch; text-align:center}
 
 /* 토스트 */
 #toast{
@@ -111,12 +146,22 @@ body:not([data-auth="in"]) .top, body:not([data-auth="in"]) nav{display:none}
   <button type="button" id="loginBtn">Google로 로그인</button>
 </div>
 
+<!-- 관리자가 아닐 때 -->
+<div id="denied">
+  <h1>관리자만 진행할 수 있어요</h1>
+  <div>내 UID <code id="myUid">-</code></div>
+  <div>
+    <button type="button" id="copyUid">UID 복사</button>
+    <button type="button" id="otherAcct">다른 계정으로 로그인</button>
+  </div>
+</div>
+
 <!-- 위: 왼쪽 문제 영역 / 오른쪽 정보 영역 -->
 <div class="top">
 
   <!-- 왼쪽: 문제 영역 -->
   <main>
-    <h2 class="q-title">문제 <span>3</span> / 10 · 2000년대</h2>
+    <h2 class="q-title" id="hTitle">대기 중</h2>
 
     <div class="cassette-wrap">
       <svg viewBox="0 0 600 380" aria-label="카세트테이프">
@@ -143,7 +188,7 @@ body:not([data-auth="in"]) .top, body:not([data-auth="in"]) nav{display:none}
           <line x1="98" y1="166" x2="502" y2="166"/>
           <line x1="98" y1="196" x2="502" y2="196"/>
         </g>
-        <text x="300" y="158" text-anchor="middle" font-family="Jua, sans-serif" font-size="68" fill="#343E52">문제 3</text>
+        <text x="300" y="158" text-anchor="middle" font-family="Jua, sans-serif" font-size="68" fill="#343E52" id="labelText">대기</text>
         <!-- 깜빡이는 ● PLAY -->
         <g id="playLight" class="blink sync">
           <circle cx="440" cy="62" r="8" fill="#E8423F"/>
@@ -189,10 +234,18 @@ body:not([data-auth="in"]) .top, body:not([data-auth="in"]) nav{display:none}
     </div>
 
     <div class="choices" id="choices">
-      <div class="choice"><span class="badge b1">1</span>거짓말 · 빅뱅</div>
-      <div class="choice"><span class="badge b2">2</span>Gee · 소녀시대</div>
-      <div class="choice"><span class="badge b3">3</span>Nobody · 원더걸스</div>
-      <div class="choice"><span class="badge b4">4</span>Shock · 비스트</div>
+      <div class="choice"><span class="badge b1">1</span><span class="ct">…</span><span class="cnt"></span></div>
+      <div class="choice"><span class="badge b2">2</span><span class="ct">…</span><span class="cnt"></span></div>
+      <div class="choice"><span class="badge b3">3</span><span class="ct">…</span><span class="cnt"></span></div>
+      <div class="choice"><span class="badge b4">4</span><span class="ct">…</span><span class="cnt"></span></div>
+    </div>
+
+    <!-- 대기 화면 -->
+    <div class="card" id="lobbyPanel">
+      <h3 id="lobbyTitle">조별 참가 인원</h3>
+      <div class="chips" id="teamChips"></div>
+      <h3>방금 들어온 사람</h3>
+      <div class="chips" id="recent"></div>
     </div>
   </main>
 
@@ -202,19 +255,12 @@ body:not([data-auth="in"]) .top, body:not([data-auth="in"]) nav{display:none}
       <h3>남은 시간</h3>
       <div class="big-time"><span id="sec">20</span><small>초</small></div>
       <div class="bar"><i id="bar"></i></div>
-      <div class="answered">답한 사람 <b>12</b> / 30명</div>
+      <div class="answered" id="answered">답한 사람 0 / 0명</div>
     </section>
 
     <section class="frame score">
       <h3>조별 점수</h3>
-      <ul>
-        <li><span>1조</span><span>300</span></li>
-        <li><span>2조</span><span>600</span></li>
-        <li><span>3조</span><span>200</span></li>
-        <li><span>4조</span><span>400</span></li>
-        <li><span>5조</span><span>100</span></li>
-        <li><span>6조</span><span>0</span></li>
-      </ul>
+      <ul id="scoreList"></ul>
     </section>
 
     <section class="card qr">
@@ -235,12 +281,40 @@ body:not([data-auth="in"]) .top, body:not([data-auth="in"]) nav{display:none}
   <button type="button" data-act="settings">문제·음악 설정</button>
 </nav>
 
+<!-- ⚙ 문제·음악 서랍 -->
+<div class="drawer" id="drawer">
+  <div class="row"><h3 style="margin:0;flex:1">⚙ 문제·음악</h3><button type="button" id="drawerClose">닫기</button></div>
+
+  <h3>문제</h3>
+  <div class="hint">한 줄에 <b>시대 | 정답 | 오답 | 오답 | 오답</b></div>
+  <textarea id="qText" placeholder="2000년대 | 거짓말 · 빅뱅 | Gee · 소녀시대 | Nobody · 원더걸스 | Shock · 비스트"></textarea>
+  <div class="row"><button type="button" id="qSave">저장</button><span class="hint" id="qCount"></span></div>
+
+  <h3>음악 (이 PC에서만 재생)</h3>
+  <div class="hint">파일 이름 순서대로 1번 문제, 2번 문제…에 재생돼요.</div>
+  <div class="row"><input type="file" id="musicFiles" accept="audio/*" multiple><span class="hint" id="musicCount"></span></div>
+
+  <h3>조 개수</h3>
+  <div class="row">
+    <button type="button" id="teamMinus">−</button><b id="teamN">6</b><button type="button" id="teamPlus">+</button>
+    <button type="button" id="teamApply">적용</button>
+  </div>
+  <div class="hint" id="teamHint">대기 화면이나 게임이 끝난 뒤에만 바꿀 수 있어요. (2~12조)</div>
+
+  <h3>초기화</h3>
+  <div class="row">
+    <button type="button" id="resetScore" class="danger">점수 초기화</button>
+    <button type="button" id="kickAll" class="danger">참가자 모두 내보내기</button>
+  </div>
+</div>
+
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
-import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import { getFirestore, doc, getDoc, getDocs, setDoc, updateDoc, deleteField, writeBatch, runTransaction,
+         onSnapshot, collection, query, where, increment, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCHdzkhasdGXqerjtnkjgGp2Pkzp8MooeM",
@@ -254,13 +328,19 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-// 가짜 동작 (디자인 확인용): 서버 연결 없음
-const TOTAL = 20, $ = (s) => document.querySelector(s);
-let state = 'lobby', music = false, start = 0, wasFast = null;
+const $ = (s) => document.querySelector(s);
+const DURATION = 20, POINTS = 100, MIN_TEAMS = 2, MAX_TEAMS = 12;
+const liveRef = doc(db, 'games', 'live');
+const makeTeams = (n) => Array.from({ length: n }, (_, i) => (i + 1) + '조');
+
+let live = null, questions = [], players = [], teamScores = {}, answers = [];
+let busy = false, music = false, teamN = 6, qDirty = false;
+let unsubs = [], unsubAnswers = null, answersRound = null, closeFailedRound = null;
+let lastStatus = null, wasFast = null, liveEnsured = false;
 
 function toast(msg){
   const t = $('#toast'); t.textContent = msg; t.classList.add('on');
-  clearTimeout(toast.id); toast.id = setTimeout(() => t.classList.remove('on'), 2000);
+  clearTimeout(toast.id); toast.id = setTimeout(() => t.classList.remove('on'), 2600);
 }
 // 화면을 다시 그려도 회전이 이어지도록 animation-delay를 현재 시각에 맞춤
 function syncAnimations(){
@@ -269,74 +349,382 @@ function syncAnimations(){
     if (d) el.style.animationDelay = -((Date.now() % d) / 1000) + 's';
   });
 }
-function render(){
-  document.body.dataset.state = state;
-  const fast = state === 'playing' || music;
-  document.body.classList.toggle('fast', fast);
-  if (fast !== wasFast) { wasFast = fast; syncAnimations(); }   // 속도가 바뀔 때만 다시 맞춤
-  const rem = state === 'playing' ? Math.max(0, TOTAL - (Date.now() - start) / 1000)
-            : state === 'lobby' ? TOTAL : (state === 'closed' || state === 'reveal') ? 0 : TOTAL;
-  const ratio = rem / TOTAL;
-  $('#sec').textContent = Math.ceil(rem);
-  $('#bar').style.width = (ratio * 100) + '%';
-  // 왼쪽 뭉치는 작아지고(40→22), 오른쪽은 커짐(22→40)
-  $('#packL').setAttribute('r', 22 + 18 * ratio);
-  $('#packR').setAttribute('r', 22 + 18 * (1 - ratio));
-  const reveal = state === 'reveal';
-  document.querySelectorAll('.choice').forEach((c, i) => {
-    c.classList.toggle('correct', reveal && i === 1);
-    c.classList.toggle('dim', reveal && i !== 1);
-  });
-  if (state === 'playing' && rem === 0) { state = 'closed'; toast('마감!'); }
-}
-setInterval(render, 200);
-
-const acts = {
-  lobby:  () => { state = 'lobby'; music = false; toast('대기 화면'); },
-  start:  () => { state = 'playing'; start = Date.now(); toast('문제 시작!'); },
-  close:  () => { state = 'closed'; toast('마감!'); },
-  reveal: () => { state = 'reveal'; toast('정답은 2번 Gee!'); },
-  music:  () => { music = !music; toast(music ? '음악 재생' : '음악 정지'); },
-  dance:  () => toast('댄스 타임!'),
-  end:    () => { state = 'end'; music = false; toast('게임 끝!'); },
-  settings: () => toast('문제·음악 설정 (준비 중)')
-};
-document.querySelectorAll('nav button').forEach((b) =>
-  b.addEventListener('click', () => { acts[b.dataset.act](); render(); }));
-render();
-
-// ---------- 진행자 로그인 (Google 팝업만) ----------
-function authError(e){
+function errorMessage(e){
   const c = (e && e.code) || '';
   if (c === 'auth/operation-not-allowed') return 'Google 로그인이 꺼져 있어요. Firebase 콘솔 → Authentication → 로그인 방법에서 "Google"을 켜 주세요.';
   if (c === 'auth/unauthorized-domain') return '이 주소가 Firebase에 승인되지 않았어요. Authentication → 설정 → 승인된 도메인에 추가해 주세요.';
   if (c === 'auth/popup-blocked') return '팝업이 막혔어요. 팝업을 허용하고 다시 눌러 주세요.';
   if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') return '로그인 창을 닫았어요.';
-  if (c === 'auth/network-request-failed') return '인터넷 연결을 확인해 주세요.';
-  if (c === 'permission-denied') return '권한이 없어요. Firestore 보안 규칙을 확인해 주세요.';
+  if (c === 'auth/network-request-failed' || c === 'unavailable') return '인터넷 연결을 확인해 주세요.';
+  if (c === 'permission-denied') return '권한이 없어요. 관리자로 등록된 계정인지, 규칙이 게시됐는지 확인해 주세요.';
   return '실패했어요: ' + (c || (e && e.message) || '알 수 없는 오류');
 }
 
-// 로그인했더라도 admins에 내 UID가 있어야 진행 화면이 열림
+// ---------- 상태 계산 ----------
+const status = () => (live && live.status) || 'lobby';
+const teamList = () => (live && Array.isArray(live.teams) && live.teams.length ? live.teams : makeTeams(6));
+const canEditTeams = () => ['lobby', 'end'].includes(status());
+const ms = (ts) => (ts && ts.toMillis ? ts.toMillis() : Date.now());
+function remaining(){
+  if (status() !== 'playing') return null;
+  const dur = Number(live.duration) || DURATION;
+  return Math.max(0, Math.ceil((ms(live.startedAt) + dur * 1000 - Date.now()) / 1000));
+}
+const counts = () => {
+  const c = [0, 0, 0, 0];
+  answers.forEach((a) => { if (a.choice >= 0 && a.choice <= 3) c[a.choice]++; });
+  return c;
+};
+
+// ---------- 화면 그리기 ----------
+function render(){
+  const st = status();
+  const rem = remaining();
+  const dur = (live && Number(live.duration)) || DURATION;
+  document.body.dataset.state = st;
+
+  // 음악은 문제가 끝나면 멈춤
+  if (lastStatus === 'playing' && st !== 'playing') stopMusic();
+  lastStatus = st;
+
+  const fast = st === 'playing' || music;
+  document.body.classList.toggle('fast', fast);
+  if (fast !== wasFast) { wasFast = fast; syncAnimations(); }
+
+  // 제목·라벨
+  const hasQ = live && live.qNo > 0 && !['lobby', 'end'].includes(st);
+  $('#hTitle').textContent = st === 'end' ? '게임 끝!' : hasQ ? '문제 ' + live.qNo + ' / ' + live.total + ' · ' + (live.era || '') + (st === 'closed' ? ' · 마감!' : '') : '대기 중';
+  $('#labelText').textContent = hasQ ? '문제 ' + live.qNo : st === 'end' ? '끝' : '대기';
+
+  // 시간
+  const ratio = st === 'playing' ? rem / dur : (st === 'closed' || st === 'reveal') ? 0 : 1;
+  $('#sec').textContent = st === 'playing' ? rem : (st === 'closed' || st === 'reveal') ? 0 : '-';
+  $('#bar').style.width = (ratio * 100) + '%';
+  $('#packL').setAttribute('r', 22 + 18 * ratio);
+  $('#packR').setAttribute('r', 22 + 18 * (1 - ratio));
+
+  // 보기·정답 공개
+  const choices = live && Array.isArray(live.choices) ? live.choices : [];
+  const reveal = st === 'reveal' && Number.isInteger(live.answer);
+  const c = counts();
+  document.querySelectorAll('.choice').forEach((el, i) => {
+    el.querySelector('.ct').textContent = choices.length === 4 ? choices[i] : '…';
+    el.querySelector('.cnt').textContent = c[i] + '명';
+    el.classList.toggle('correct', reveal && live.answer === i);
+    el.classList.toggle('dim', reveal && live.answer !== i);
+  });
+  $('#answered').textContent = reveal
+    ? '맞힌 사람 ' + c[live.answer] + '명 / 답한 사람 ' + answers.length + '명'
+    : '답한 사람 ' + answers.length + ' / ' + players.length + '명';
+
+  renderLobby();
+  renderScores();
+  renderDrawerState();
+
+  // 20초가 지나면 자동 마감
+  if (st === 'playing' && rem === 0 && !busy && closeFailedRound !== live.round) {
+    const round = live.round;
+    updateDoc(liveRef, { status: 'closed' }).catch((e) => { closeFailedRound = round; toast(errorMessage(e)); });
+  }
+}
+
+function renderLobby(){
+  if (!['lobby', 'end'].includes(status())) return;
+  $('#lobbyTitle').textContent = status() === 'end' ? '게임 끝! 최종 점수는 오른쪽 점수판이에요 · 조별 참가 인원' : '조별 참가 인원';
+  const tc = $('#teamChips'); tc.innerHTML = '';
+  teamList().forEach((t) => {
+    const n = players.filter((p) => p.team === t).length;
+    const s = document.createElement('span'); s.textContent = t + ' ' + n + '명'; tc.appendChild(s);
+  });
+  const rc = $('#recent'); rc.innerHTML = '';
+  const recent = [...players].sort((a, b) => ms(b.joinedAt) - ms(a.joinedAt)).slice(0, 8);
+  if (!recent.length) { const s = document.createElement('span'); s.textContent = '아직 없어요'; rc.appendChild(s); }
+  recent.forEach((p) => { const s = document.createElement('span'); s.textContent = p.name; rc.appendChild(s); });
+}
+
+function renderScores(){
+  const list = teamList().map((t) => ({ t, s: teamScores[t] || 0 })).sort((a, b) => b.s - a.s);
+  const ul = $('#scoreList'); ul.innerHTML = '';
+  ul.style.fontSize = list.length <= 6 ? '1.25rem' : list.length <= 9 ? '1.05rem' : '.9rem';
+  list.forEach(({ t, s }) => {
+    const li = document.createElement('li');
+    const a = document.createElement('span'); a.textContent = t;
+    const b = document.createElement('span'); b.textContent = s;
+    li.append(a, b); ul.appendChild(li);
+  });
+}
+
+function renderDrawerState(){
+  const ok = canEditTeams();
+  ['#teamMinus', '#teamPlus', '#teamApply'].forEach((s) => { $(s).disabled = !ok; });
+  $('#teamN').textContent = teamN;
+}
+setInterval(render, 200);
+
+// ---------- 음악 (이 PC의 파일, 업로드 안 함) ----------
+let tracks = [], audio = null;
+function stopMusic(){ if (audio) { audio.pause(); audio = null; } music = false; }
+function playMusic(idx){
+  const url = tracks[idx];
+  if (!url) return false;
+  stopMusic();
+  audio = new Audio(url);
+  audio.addEventListener('ended', () => { music = false; });
+  audio.play().then(() => { music = true; }).catch(() => toast('음악을 재생하지 못했어요.'));
+  return true;
+}
+$('#musicFiles').addEventListener('change', (e) => {
+  tracks.forEach((u) => URL.revokeObjectURL(u));
+  const files = [...e.target.files].sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }));
+  tracks = files.map((f) => URL.createObjectURL(f));
+  $('#musicCount').textContent = files.length + '곡';
+});
+
+// ---------- 진행 버튼 ----------
+async function run(fn){
+  if (busy) return;
+  busy = true;
+  try { await fn(); } catch (e) { toast(errorMessage(e)); } finally { busy = false; }
+}
+async function ensureLive(){
+  if (liveEnsured) return;
+  liveEnsured = true;
+  const s = await getDoc(liveRef);
+  if (!s.exists()) await setDoc(liveRef, { status: 'lobby', round: 0, qNo: 0, total: 0, teams: makeTeams(6) });
+}
+
+const acts = {
+  lobby: () => run(async () => {
+    if (['playing', 'closed'].includes(status()) && !confirm('진행 중인 문제를 멈추고 대기 화면으로 갈까요?')) return;
+    const wasEnd = status() === 'end';
+    stopMusic();
+    const upd = { status: 'lobby', answer: deleteField() };
+    if (wasEnd) { upd.qNo = 0; upd.total = questions.length; }
+    await updateDoc(liveRef, upd);
+  }),
+
+  start: () => run(async () => {
+    if (!questions.length) { $('#drawer').classList.add('on'); return toast('먼저 ⚙ 서랍에서 문제를 저장해 주세요.'); }
+    if (status() === 'playing') return toast('이미 진행 중이에요. 마감이나 정답 공개를 눌러 주세요.');
+    if (status() === 'end') return toast('게임이 끝났어요. 대기 화면을 눌러 새로 시작해 주세요.');
+    if (status() === 'closed') return toast('먼저 정답 공개를 눌러 주세요.');
+    const next = ((live && live.qNo) || 0) + 1;
+    if (next > questions.length) return toast('마지막 문제까지 끝났어요. 게임 끝을 눌러 주세요.');
+    const q = questions[next - 1];
+    await updateDoc(liveRef, {
+      status: 'playing',
+      round: ((live && live.round) || 0) + 1,
+      qNo: next,
+      total: questions.length,
+      era: q.era,
+      choices: q.choices,
+      startedAt: serverTimestamp(),
+      duration: DURATION,
+      answer: deleteField()            // 정답은 '정답 공개' 때만 써요
+    });
+    closeFailedRound = null;
+    playMusic(next - 1);
+  }),
+
+  close: () => run(async () => {
+    if (status() === 'playing') await updateDoc(liveRef, { status: 'closed' });
+    stopMusic();
+  }),
+
+  reveal: () => run(async () => {
+    if (!live || !live.qNo || ['lobby', 'end'].includes(status())) return toast('먼저 문제를 시작해 주세요.');
+    const q = questions[live.qNo - 1];
+    if (!q) return toast('문제 데이터를 찾지 못했어요.');
+    const round = live.round;
+    stopMusic();
+    if (status() === 'playing') await updateDoc(liveRef, { status: 'closed' });          // 1) 먼저 마감
+
+    if (live.scoredRound === round) {                                                   // 이미 채점했으면 다시 하지 않음
+      if (status() !== 'reveal') await updateDoc(liveRef, { status: 'reveal', answer: q.answer });
+      return toast('이미 채점한 문제예요.');
+    }
+    const got = await getDocs(query(collection(db, 'answers'), where('round', '==', round)));   // 2) 이번 round 답 모으기
+    const winners = got.docs.map((d) => d.data()).filter((a) => a.choice === q.answer);
+
+    const result = await runTransaction(db, async (tx) => {                              // 3) 트랜잭션 하나로 채점
+      const ls = await tx.get(liveRef);
+      const cur = ls.data();
+      if (!cur || cur.round !== round) throw new Error('문제가 바뀌었어요. 다시 눌러 주세요.');
+      if (cur.scoredRound === round) return { already: true };
+      const refs = winners.map((w) => doc(db, 'players', w.uid));
+      const snaps = await Promise.all(refs.map((r) => tx.get(r)));
+      const perTeam = {}; let n = 0;
+      snaps.forEach((s, i) => {
+        if (!s.exists()) return;                       // 내보낸 참가자는 건너뜀
+        const t = s.data().team;
+        perTeam[t] = (perTeam[t] || 0) + POINTS;
+        tx.update(refs[i], { score: increment(POINTS) });
+        n++;
+      });
+      Object.entries(perTeam).forEach(([t, pts]) =>
+        tx.set(doc(db, 'teams', t), { score: increment(pts) }, { merge: true }));
+      tx.update(liveRef, { status: 'reveal', answer: q.answer, scoredRound: round });
+      return { n };
+    });
+    toast(result.already ? '이미 채점한 문제예요.' : '정답 공개! 맞힌 사람 ' + result.n + '명');
+  }),
+
+  music: () => {
+    if (audio && !audio.paused) { stopMusic(); return; }
+    const idx = Math.max(0, ((live && live.qNo) || 1) - 1);
+    if (!playMusic(idx)) toast('음악 파일이 없어요. ⚙ 서랍에서 이 PC의 음악 파일을 골라 주세요.');
+  },
+
+  dance: () => toast('댄스 보너스는 다음 단계에서 만들어요.'),
+
+  end: () => run(async () => {
+    if (!confirm('게임을 끝낼까요?')) return;
+    stopMusic();
+    await updateDoc(liveRef, { status: 'end' });
+  }),
+
+  settings: () => $('#drawer').classList.toggle('on')
+};
+document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => acts[b.dataset.act]()));
+$('#drawerClose').addEventListener('click', () => $('#drawer').classList.remove('on'));
+
+// ---------- 서랍: 문제 저장 ----------
+function shuffle(a){
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+$('#qText').addEventListener('input', () => { qDirty = true; });
+$('#qSave').addEventListener('click', () => run(async () => {
+  const lines = $('#qText').value.split('\n').map((l) => l.trim()).filter(Boolean);
+  const parsed = [];
+  for (let i = 0; i < lines.length; i++) {
+    const parts = lines[i].split('|').map((p) => p.trim());
+    if (parts.length !== 5 || parts.some((p) => !p)) return toast((i + 1) + '번째 줄: "시대 | 정답 | 오답 | 오답 | 오답" 형식으로 적어 주세요.');
+    const [era, right, ...wrong] = parts;
+    const choices = shuffle([right, ...wrong]);
+    parsed.push({ order: i + 1, era, choices, answer: choices.indexOf(right) });
+  }
+  if (!parsed.length) return toast('문제를 한 줄 이상 적어 주세요.');
+  if (parsed.length > 99) return toast('문제는 99개까지 저장할 수 있어요.');
+  if (status() === 'playing') return toast('문제가 진행 중일 땐 저장할 수 없어요.');
+  const batch = writeBatch(db);
+  const keep = new Set();
+  parsed.forEach((q, i) => {
+    const id = 'q' + String(i + 1).padStart(2, '0');
+    keep.add(id);
+    batch.set(doc(db, 'questions', id), q);
+  });
+  questions.forEach((q) => { if (!keep.has(q.id)) batch.delete(doc(db, 'questions', q.id)); });
+  await batch.commit();
+  qDirty = false;
+  toast('문제 ' + parsed.length + '개를 저장했어요.');
+}));
+
+// ---------- 서랍: 조 개수 ----------
+$('#teamMinus').addEventListener('click', () => { teamN = Math.max(MIN_TEAMS, teamN - 1); renderDrawerState(); });
+$('#teamPlus').addEventListener('click', () => { teamN = Math.min(MAX_TEAMS, teamN + 1); renderDrawerState(); });
+$('#teamApply').addEventListener('click', () => run(async () => {
+  if (!canEditTeams()) return toast('대기 화면이나 게임이 끝난 뒤에만 바꿀 수 있어요.');
+  await updateDoc(liveRef, { teams: makeTeams(teamN) });
+  toast('조를 ' + teamN + '개로 바꿨어요. 없어진 조의 참가자는 휴대폰에서 조를 다시 골라요.');
+}));
+
+// ---------- 서랍: 초기화 ----------
+async function chunked(items, size, fn){
+  for (let i = 0; i < items.length; i += size) {
+    const batch = writeBatch(db);
+    items.slice(i, i + size).forEach((it) => fn(batch, it));
+    await batch.commit();
+  }
+}
+$('#resetScore').addEventListener('click', () => run(async () => {
+  if (!confirm('모든 참가자와 조의 점수를 0점으로 되돌릴까요?')) return;
+  await chunked(players, 400, (b, p) => b.update(doc(db, 'players', p.id), { score: 0 }));
+  const teams = [...new Set([...teamList(), ...Object.keys(teamScores)])];
+  await chunked(teams, 400, (b, t) => b.set(doc(db, 'teams', t), { score: 0 }, { merge: true }));
+  toast('점수를 초기화했어요.');
+}));
+$('#kickAll').addEventListener('click', () => run(async () => {
+  if (!players.length) return toast('내보낼 참가자가 없어요.');
+  if (!confirm('참가자 ' + players.length + '명을 모두 내보낼까요? 휴대폰에서 다시 참가해야 해요.')) return;
+  await chunked(players, 400, (b, p) => b.delete(doc(db, 'players', p.id)));
+  toast('참가자를 모두 내보냈어요.');
+}));
+
+// ---------- 실시간 듣기 (관리자일 때만) ----------
+function watchAnswers(){
+  const r = live && live.round > 0 ? live.round : null;
+  if (r === answersRound) return;
+  answersRound = r;
+  if (unsubAnswers) { unsubAnswers(); unsubAnswers = null; }
+  answers = [];
+  if (r) unsubAnswers = onSnapshot(query(collection(db, 'answers'), where('round', '==', r)),
+    (s) => { answers = s.docs.map((d) => d.data()); render(); },
+    (e) => toast(errorMessage(e)));
+}
+function startListening(){
+  stopListening();
+  const fail = (e) => toast(errorMessage(e));
+  unsubs.push(onSnapshot(liveRef, (s) => {
+    live = s.exists() ? s.data() : null;
+    if (live && Array.isArray(live.teams)) teamN = live.teams.length;
+    watchAnswers(); render();
+  }, fail));
+  unsubs.push(onSnapshot(collection(db, 'players'), (s) => {
+    players = s.docs.map((d) => ({ id: d.id, ...d.data() })); render();
+  }, fail));
+  unsubs.push(onSnapshot(collection(db, 'teams'), (s) => {
+    teamScores = {}; s.docs.forEach((d) => { teamScores[d.id] = d.data().score || 0; }); render();
+  }, fail));
+  unsubs.push(onSnapshot(collection(db, 'questions'), (s) => {
+    questions = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order || 0) - (b.order || 0));
+    $('#qCount').textContent = questions.length + '문제 저장됨';
+    if (!qDirty && !$('#qText').value) {
+      // 저장된 문제를 서랍에 채워 줌 (정답은 맨 앞)
+      $('#qText').value = questions.map((q) => {
+        const wrong = q.choices.filter((_, i) => i !== q.answer);
+        return [q.era, q.choices[q.answer], ...wrong].join(' | ');
+      }).join('\n');
+    }
+    render();
+  }, fail));
+}
+function stopListening(){
+  unsubs.forEach((u) => u()); unsubs = [];
+  if (unsubAnswers) { unsubAnswers(); unsubAnswers = null; answersRound = null; }
+  live = null; players = []; answers = []; questions = []; teamScores = {};
+}
+
+// ---------- 관리자 판정 + Google 로그인 ----------
 async function checkAdmin(user){
-  if (!user || user.isAnonymous) { document.body.dataset.auth = 'out'; return; }
+  if (!user || user.isAnonymous) { stopListening(); document.body.dataset.auth = 'out'; return; }
   try {
     const snap = await getDoc(doc(db, 'admins', user.uid));
-    if (snap.exists()) { document.body.dataset.auth = 'in'; return; }
-    await signOut(auth);
-    toast('관리자로 등록된 계정이 아니에요.');
-  } catch (e) {
-    toast(authError(e));
-    await signOut(auth).catch(() => {});
-  }
-  document.body.dataset.auth = 'out';
+    if (snap.exists()) {
+      document.body.dataset.auth = 'in';
+      await ensureLive();
+      startListening();
+      return;
+    }
+  } catch (e) { toast(errorMessage(e)); }
+  stopListening();
+  $('#myUid').textContent = user.uid;
+  document.body.dataset.auth = 'denied';
 }
 onAuthStateChanged(auth, checkAdmin);
 
 $('#loginBtn').addEventListener('click', async () => {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });   // 매번 계정 고르는 창
-  try { await signInWithPopup(auth, provider); } catch (e) { toast(authError(e)); }
+  try { await signInWithPopup(auth, provider); } catch (e) { toast(errorMessage(e)); }
+});
+$('#copyUid').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('#myUid').textContent); toast('UID를 복사했어요.'); }
+  catch { toast('복사하지 못했어요. UID를 직접 선택해서 복사해 주세요.'); }
+});
+$('#otherAcct').addEventListener('click', async () => {
+  await signOut(auth).catch(() => {});
+  document.body.dataset.auth = 'out';
 });
 </script>
 </body>
