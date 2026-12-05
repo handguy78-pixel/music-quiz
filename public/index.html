@@ -62,6 +62,21 @@ body[data-state="lobby"] #wait{display:flex}
 .badge{flex:none; width:46px; height:46px; border-radius:50%; display:grid; place-items:center; color:#fff; font-size:1.5rem}
 .b1{background:var(--red)} .b2{background:var(--yellow); color:var(--navy)} .b3{background:var(--blue)} .b4{background:var(--navy)}
 
+/* 휴대폰 가로 화면: 보기 2열, 남은 시간이 화면 밖으로 나가지 않게 작게 */
+@media (orientation:landscape) and (max-height:520px){
+  main{max-width:none; padding:6px 10px}
+  header{margin-bottom:6px} header h1{font-size:1.1rem}
+  .card{padding:8px; margin-bottom:8px}
+  .timer-frame{margin-top:6px; padding:4px 8px} .timer-text{margin-bottom:2px} .bar{height:10px}
+  #choices{grid-template-columns:1fr 1fr; gap:8px}
+  #choices button{min-height:58px; font-size:1.1rem; padding:6px 10px; gap:10px}
+  .badge{width:34px; height:34px; font-size:1.2rem}
+  footer{padding:4px 8px} footer b{font-size:1.05rem} footer small{font-size:.65rem}
+  body{padding-bottom:54px}
+  .host-link{margin:6px 0}
+  #toast{bottom:62px}
+}
+
 /* 게임 끝: 최종 순위 */
 body[data-state="end"] #choices{display:none}
 #final h2{font-size:1.4rem; margin-bottom:8px}
@@ -237,11 +252,36 @@ const myAnswer = () => {
   const v = sessionStorage.getItem(ansKey(live.round));
   return v === null ? null : Number(v);
 };
+// 휴대폰 시계가 틀려도 표시가 크게 어긋나지 않도록, 서버 시각(startedAt)과 내 시계의 차이를 추정해 보정.
+// 문제가 시작된 직후 받은 값이 가장 정확하므로 라운드마다 구해서 가장 작은 값을 씀. (표시용: 답하기 가능 여부와는 무관)
+let skew = Infinity, skewRound = null;
+function updateSkew(){
+  if (!live || live.status !== 'playing' || !live.startedAt || !live.startedAt.toMillis || live.round === skewRound) return;
+  skewRound = live.round;
+  skew = Math.min(skew, Date.now() - live.startedAt.toMillis());
+}
 function remainingSeconds(){
   if (status() !== 'playing') return null;
   const dur = Number(live.duration) || 20;
   const start = live.startedAt && live.startedAt.toMillis ? live.startedAt.toMillis() : Date.now();
-  return Math.max(0, Math.ceil((start + dur * 1000 - Date.now()) / 1000));
+  const now = Date.now() - (Number.isFinite(skew) ? skew : 0);
+  return Math.min(dur, Math.max(0, Math.ceil((start + dur * 1000 - now) / 1000)));
+}
+
+// 새 탭이나 앱을 다시 열어도, 이미 낸 답은 서버에서 찾아와 보여 줌 (내 답 문서는 내가 읽을 수 있음)
+let restoredKey = null;
+async function restoreAnswer(){
+  if (!uid || !me || !live || live.round === undefined || ['lobby', 'end'].includes(status())) return;
+  const key = uid + '_' + live.round;
+  if (restoredKey === key || myAnswer() !== null) return;
+  restoredKey = key;
+  try {
+    const s = await getDoc(doc(db, 'answers', key));
+    if (s.exists() && Number.isInteger(s.data().choice)) {
+      sessionStorage.setItem(ansKey(live.round), String(s.data().choice));
+      renderGame();
+    }
+  } catch { /* 답이 없으면 규칙상 읽기가 거부돼요. 정상이에요 */ }
 }
 
 let lastState = null;
@@ -251,7 +291,9 @@ function renderGame(){
   const rem = remainingSeconds();
   const dur = (live && Number(live.duration)) || 20;
   const joined = !!me;
-  const canAnswer = st === 'playing' && joined && mine === null && rem > 0;
+  // 답하기 가능 여부는 서버가 정한 상태(playing)로만 판단 (내 시계가 틀려도 막히지 않게). 시간 제한은 규칙이 서버 시각으로 지킴
+  const canAnswer = st === 'playing' && joined && mine === null;
+  restoreAnswer();
 
   document.body.dataset.state = st;
   if (st !== lastState) { lastState = st; syncAnimations(); }
@@ -375,7 +417,7 @@ function checkBonus(){
 
 // 게임 상태 실시간 듣기
 onSnapshot(doc(db, 'games', 'live'),
-  (snap) => { live = snap.exists() ? snap.data() : null; checkBonus(); renderMe(); renderFinal(); },
+  (snap) => { live = snap.exists() ? snap.data() : null; updateSkew(); checkBonus(); renderMe(); renderFinal(); },
   (e) => toast(errorMessage(e)));
 setInterval(() => { if (status() === 'playing') renderGame(); }, 250);
 

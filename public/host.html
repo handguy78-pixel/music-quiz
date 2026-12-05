@@ -423,9 +423,14 @@ const status = () => (live && live.status) || 'lobby';
 const teamList = () => (live && Array.isArray(live.teams) && live.teams.length ? live.teams : makeTeams(6));
 const canEditTeams = () => ['lobby', 'end'].includes(status());
 const ms = (ts) => (ts && ts.toMillis ? ts.toMillis() : Date.now());
+// 진행자 PC 시계가 틀려도 마감이 어긋나지 않도록, '문제 시작'을 누른 순간부터 PC 내부 타이머(performance.now)로 잼.
+// (페이지를 새로 열어 시작 시각을 모를 때만 서버가 기록한 startedAt과 PC 시계를 비교)
+let localStart = null;
 function remaining(){
   if (status() !== 'playing') return null;
   const dur = Number(live.duration) || DURATION;
+  if (localStart && localStart.round === live.round)
+    return Math.max(0, Math.ceil((localStart.t + dur * 1000 - performance.now()) / 1000));
   return Math.max(0, Math.ceil((ms(live.startedAt) + dur * 1000 - Date.now()) / 1000));
 }
 const counts = () => {
@@ -599,9 +604,12 @@ const acts = {
     const next = ((live && live.qNo) || 0) + 1;
     if (next > questions.length) return toast('마지막 문제까지 끝났어요. 게임 끝을 눌러 주세요.');
     const q = questions[next - 1];
+    const newRound = ((live && live.round) || 0) + 1;
+    localStart = { round: newRound, t: performance.now() };
+    try {
     await updateDoc(liveRef, {
       status: 'playing',
-      round: ((live && live.round) || 0) + 1,
+      round: newRound,
       qNo: next,
       total: questions.length,
       era: q.era,
@@ -610,6 +618,7 @@ const acts = {
       duration: DURATION,
       answer: deleteField()            // 정답은 '정답 공개' 때만 써요
     });
+    } catch (e) { localStart = null; throw e; }
     closeFailedRound = null;
     playMusic(next - 1);
   }),
@@ -623,6 +632,11 @@ const acts = {
     if (!live || !live.qNo || ['lobby', 'end'].includes(status())) return toast('먼저 문제를 시작해 주세요.');
     const q = questions[live.qNo - 1];
     if (!q) return toast('문제 데이터를 찾지 못했어요.');
+    // 참가자가 본 보기 순서와 저장된 문제의 보기 순서가 다르면(문제를 다시 저장한 경우) 엉뚱한 정답으로 채점되므로 막음
+    const shown = Array.isArray(live.choices) ? live.choices : [];
+    if (shown.length !== 4 || shown.some((c, i) => c !== q.choices[i])) {
+      return toast('참가자에게 보인 보기와 저장된 문제가 달라서 채점할 수 없어요. 문제를 확인해 주세요.');
+    }
     const round = live.round;
     stopMusic();
     if (status() === 'playing') await updateDoc(liveRef, { status: 'closed' });          // 1) 먼저 마감
@@ -717,7 +731,8 @@ $('#qSave').addEventListener('click', () => run(async () => {
   }
   if (!parsed.length) return toast('문제를 한 줄 이상 적어 주세요.');
   if (parsed.length > 99) return toast('문제는 99개까지 저장할 수 있어요.');
-  if (status() === 'playing') return toast('문제가 진행 중일 땐 저장할 수 없어요.');
+  // 진행 중·마감·공개 상태에서 저장하면 보기가 다시 섞여 채점이 틀어지므로, 대기 화면이나 게임이 끝난 뒤에만 저장
+  if (!canEditTeams()) return toast('문제는 대기 화면이나 게임이 끝난 뒤에만 저장할 수 있어요.');
   const batch = writeBatch(db);
   const keep = new Set();
   parsed.forEach((q, i) => {

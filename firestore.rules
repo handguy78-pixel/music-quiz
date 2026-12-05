@@ -43,7 +43,7 @@ service cloud.firestore {
     match /players/{uid} {
       allow read: if true;
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'team', 'photoURL', 'score', 'joinedAt'])
+        && request.resource.data.keys().hasOnly(['name', 'team', 'score', 'joinedAt'])
         && nameOk(request.resource.data.name)
         && teamOk(request.resource.data.team)
         && request.resource.data.score == 0
@@ -64,6 +64,9 @@ service cloud.firestore {
       allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
       allow create: if signedIn()
         && live().status == 'playing'
+        // 시간 제한(+3초 여유)을 서버 시각으로 지킴: 진행자 화면이 닫혀 있어도, 누구 시계가 틀려도 안전
+        && 'startedAt' in live()
+        && request.time < live().startedAt + duration.value(live().get('duration', 20) + 3, 's')
         && id == string(live().round) + '_' + request.auth.uid
         && request.resource.data.keys().hasOnly(['uid', 'round', 'choice', 'team', 'at'])
         && request.resource.data.uid == request.auth.uid
