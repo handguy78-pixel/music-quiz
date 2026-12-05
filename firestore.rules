@@ -7,29 +7,49 @@ service cloud.firestore {
     function isAdmin() {
       return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
+    function live() { return get(/databases/$(database)/documents/games/live).data; }
 
-    // 관리자 목록: 본인 문서만 읽기 가능, 쓰기는 콘솔에서만
+    // 진행자 목록: 본인 문서만 읽기, 쓰기는 콘솔에서만
     match /admins/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
       allow write: if false;
     }
 
-    // 진행 상태 / 문제 / 팀: 로그인한 참가자는 읽기, 관리자만 쓰기
-    match /games/{id}     { allow read: if signedIn(); allow write: if isAdmin(); }
-    match /questions/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
-    match /teams/{id}     { allow read: if signedIn(); allow write: if signedIn(); }
+    // 지금 문제 상태: 모두 읽기(정답은 '정답 공개' 때만 들어감), 진행자만 쓰기
+    match /games/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
 
-    // 참가자: 본인 문서만 생성/수정, 관리자는 전체
+    // 문제와 정답: 진행자만 (참가자는 정답을 미리 볼 수 없음)
+    match /questions/{id} { allow read, write: if isAdmin(); }
+
+    // 조별 점수: 모두 읽기, 진행자만 쓰기
+    match /teams/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
+
+    // 참가자: 본인 문서만. 점수는 참가자가 못 바꿈
     match /players/{uid} {
-      allow read: if signedIn();
-      allow create, update: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.score == 0
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 12;
+      allow update: if isAdmin()
+        || (signedIn() && request.auth.uid == uid
+            && request.resource.data.score == resource.data.score
+            && request.resource.data.name.size() > 0
+            && request.resource.data.name.size() <= 12);
       allow delete: if isAdmin();
     }
 
-    // 답안: 본인 것만 작성, 관리자는 전체
+    // 답: 문제당 한 번만(문서 ID = 라운드_uid, 수정 불가), 진행 중일 때만, 본인 것만
     match /answers/{id} {
-      allow read: if signedIn();
-      allow create, update: if signedIn() && request.resource.data.uid == request.auth.uid || isAdmin();
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && id == string(request.resource.data.round) + "_" + request.auth.uid
+        && live().status == "playing"
+        && live().round == request.resource.data.round
+        && request.resource.data.choice in [0, 1, 2, 3];
+      allow update: if false;
       allow delete: if isAdmin();
     }
   }
