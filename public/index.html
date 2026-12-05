@@ -4,20 +4,97 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>라이브 음악 퀴즈</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#EAE8E3; --navy:#343E52; --red:#E8423F; --yellow:#F7B500; --blue:#2F5597; --frame:#767171;
+  --shadow:4px 4px 0 #b9b6b0;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; padding:0 0 84px; font-family:'Jua',system-ui,sans-serif; color:var(--navy);
+  background-color:var(--paper);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .18 0 0 0 0 .15 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.35'/%3E%3C/svg%3E");
+}
+main{max-width:480px; margin:0 auto; padding:12px}
+h1,h2{margin:0; font-weight:400}
+.card{background:#fff; border-radius:18px; box-shadow:var(--shadow); padding:14px; margin-bottom:14px}
+
+/* 머리글 */
+header{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:14px}
+header h1{font-size:1.5rem}
+button{font-family:inherit; color:var(--navy); cursor:pointer}
+.small-btn{border:3px solid var(--navy); background:#fff; border-radius:12px; padding:8px 12px; font-size:.95rem; box-shadow:2px 2px 0 var(--navy)}
+
+/* 참가하기 */
+#join h2{font-size:1.2rem; margin-bottom:10px}
+#join input{width:100%; font-family:inherit; font-size:1.2rem; padding:12px; border:3px solid var(--navy); border-radius:12px; margin-bottom:10px}
+.teams{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:10px}
+.teams button{border:3px solid var(--navy); background:#fff; border-radius:12px; padding:12px 0; font-size:1.15rem}
+.teams button.on{background:var(--yellow)}
+.primary{width:100%; border:3px solid var(--navy); background:var(--red); color:#fff; border-radius:14px; padding:14px; font-size:1.3rem; box-shadow:3px 3px 0 var(--navy)}
+
+/* 문제 카드 */
+.q-row{display:flex; justify-content:space-between; align-items:center; font-size:1.15rem}
+.timer-frame{border:6px solid var(--frame); border-radius:14px; padding:8px 10px; margin-top:10px; background:#fff}
+.timer-text{display:flex; justify-content:space-between; font-size:1.1rem; margin-bottom:6px}
+.bar{height:16px; background:#ddd; border-radius:8px; overflow:hidden}
+.bar>i{display:block; height:100%; width:100%; background:linear-gradient(90deg,var(--red),var(--yellow),var(--blue)); transition:width .25s linear}
+#wait{display:none; align-items:center; gap:12px; margin-top:12px}
+body[data-state="lobby"] #wait{display:flex}
+
+/* 보기 버튼 (한 손으로 누르기 쉽게 크게) */
+#choices{display:grid; gap:12px}
+#choices button{
+  display:flex; align-items:center; gap:14px; width:100%; min-height:84px; padding:10px 14px;
+  background:#fff; border:4px solid var(--navy); border-radius:18px; box-shadow:var(--shadow);
+  font-size:1.35rem; text-align:left;
+}
+#choices button:active{transform:translate(2px,2px); box-shadow:2px 2px 0 #b9b6b0}
+#choices button:disabled{opacity:.55; cursor:default}
+#choices button.picked{outline:5px solid var(--yellow)}
+.badge{flex:none; width:46px; height:46px; border-radius:50%; display:grid; place-items:center; color:#fff; font-size:1.5rem}
+.b1{background:var(--red)} .b2{background:var(--yellow); color:var(--navy)} .b3{background:var(--blue)} .b4{background:var(--navy)}
+
+/* 아래 고정 띠 */
+footer{
+  position:fixed; left:0; right:0; bottom:0; z-index:5; background:#fff;
+  border-top:6px solid var(--frame); padding:10px 12px;
+  display:flex; justify-content:space-around; gap:6px; font-size:1rem; text-align:center;
+}
+footer small{display:block; font-size:.75rem; color:var(--frame)}
+footer b{font-weight:400; font-size:1.3rem}
+
+/* 토스트 */
+#toast{
+  position:fixed; left:50%; bottom:100px; transform:translate(-50%,20px); z-index:9;
+  background:var(--navy); color:#fff; padding:12px 20px; border-radius:999px; font-size:1.05rem;
+  opacity:0; pointer-events:none; transition:.25s; max-width:90vw; text-align:center;
+}
+#toast.on{opacity:1; transform:translate(-50%,0)}
+
+/* 릴 회전 (톱니가 도는 게 보임). 문제 중에는 빠르게, 대기 중에는 천천히 */
+.reel{animation:spin var(--spin,6s) linear infinite}
+body[data-state="playing"] .reel{--spin:1s}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
 </head>
-<body>
+<body data-state="playing">
+<main>
 
 <!-- 머리글 -->
 <header>
   <h1>라이브 음악 퀴즈</h1>
-  <button type="button">닉네임 바꾸기</button>
+  <button type="button" class="small-btn" id="rename">닉네임 바꾸기</button>
 </header>
 
 <!-- 참가하기 -->
-<section id="join">
+<section id="join" class="card">
   <h2>참가하기</h2>
-  <input type="text" placeholder="닉네임 (12자 이내)" maxlength="12">
-  <div>
+  <input type="text" placeholder="닉네임 (12자 이내)" maxlength="12" id="nick">
+  <div class="teams" id="teams">
     <button type="button">1조</button>
     <button type="button">2조</button>
     <button type="button">3조</button>
@@ -25,31 +102,95 @@
     <button type="button">5조</button>
     <button type="button">6조</button>
   </div>
-  <button type="button">참가하기</button>
+  <button type="button" class="primary" id="joinBtn">참가하기</button>
 </section>
 
 <!-- 문제 카드 -->
-<section id="question">
-  <div>문제 <span>3</span> / 10</div>
-  <div>시대: <span>2000년대</span></div>
-  <div>남은 시간: <span>20</span>초</div>
+<section id="question" class="card">
+  <div class="q-row">
+    <div>문제 <b>3</b> / 10</div>
+    <div>시대 <b>2000년대</b></div>
+  </div>
+  <div class="timer-frame">
+    <div class="timer-text"><span>남은 시간</span><span><b id="sec">20</b>초</span></div>
+    <div class="bar"><i id="bar"></i></div>
+  </div>
+  <!-- 기다리는 화면: 릴이 도는 로딩 표시 -->
+  <div id="wait">
+    <svg width="64" height="64" viewBox="-32 -32 64 64" aria-hidden="true">
+      <circle r="30" fill="var(--navy)"/>
+      <g class="reel sync">
+        <circle r="20" fill="#fff"/>
+        <g fill="var(--navy)">
+          <rect x="-3" y="-20" width="6" height="10"/>
+          <rect x="-3" y="-20" width="6" height="10" transform="rotate(60)"/>
+          <rect x="-3" y="-20" width="6" height="10" transform="rotate(120)"/>
+          <rect x="-3" y="-20" width="6" height="10" transform="rotate(180)"/>
+          <rect x="-3" y="-20" width="6" height="10" transform="rotate(240)"/>
+          <rect x="-3" y="-20" width="6" height="10" transform="rotate(300)"/>
+        </g>
+        <circle r="5" fill="var(--navy)"/>
+      </g>
+    </svg>
+    <span>곧 시작해요… 잠시만 기다려 주세요</span>
+  </div>
 </section>
 
 <!-- 보기 4개 -->
 <section id="choices">
-  <button type="button">거짓말 · 빅뱅</button>
-  <button type="button">Gee · 소녀시대</button>
-  <button type="button">Nobody · 원더걸스</button>
-  <button type="button">Shock · 비스트</button>
+  <button type="button"><span class="badge b1">1</span>거짓말 · 빅뱅</button>
+  <button type="button"><span class="badge b2">2</span>Gee · 소녀시대</button>
+  <button type="button"><span class="badge b3">3</span>Nobody · 원더걸스</button>
+  <button type="button"><span class="badge b4">4</span>Shock · 비스트</button>
 </section>
 
+</main>
+
 <!-- 아래 고정 띠 -->
-<footer style="position:fixed; bottom:0; left:0; right:0; border-top:1px solid #000; background:#fff;">
-  <span>내 조: <b>2조</b></span> |
-  <span>이름: <b>가짜닉네임</b></span> |
-  <span>내 점수: <b>200</b></span> |
-  <span>우리 조 점수: <b>600</b></span>
+<footer>
+  <div><small>내 조</small><b>2조</b></div>
+  <div><small>이름</small><b>가짜닉네임</b></div>
+  <div><small>내 점수</small><b>200</b></div>
+  <div><small>우리 조 점수</small><b>600</b></div>
 </footer>
 
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+// 가짜 동작 (디자인 확인용): 서버 연결 없음
+const TOTAL = 20, $ = (s) => document.querySelector(s);
+let start = Date.now(), picked = false;
+
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toast.id); toast.id = setTimeout(() => t.classList.remove('on'), 2000);
+}
+// 화면을 다시 그려도 회전이 이어지도록 animation-delay를 현재 시각에 맞춤
+function syncAnimations(){
+  document.querySelectorAll('.sync').forEach((el) => {
+    const d = parseFloat(getComputedStyle(el).animationDuration) * 1000;
+    if (d) el.style.animationDelay = -((Date.now() % d) / 1000) + 's';
+  });
+}
+function tick(){
+  const rem = Math.max(0, TOTAL - (Date.now() - start) / 1000);
+  $('#sec').textContent = Math.ceil(rem);
+  $('#bar').style.width = (rem / TOTAL * 100) + '%';
+  if (rem === 0) document.querySelectorAll('#choices button').forEach((b) => b.disabled = true);
+}
+setInterval(tick, 200); tick(); syncAnimations();
+
+document.querySelectorAll('#teams button').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('#teams button').forEach((x) => x.classList.toggle('on', x === b));
+}));
+$('#joinBtn').addEventListener('click', () => toast('참가했어요! (가짜)'));
+$('#rename').addEventListener('click', () => toast('닉네임 바꾸기 (가짜)'));
+document.querySelectorAll('#choices button').forEach((b) => b.addEventListener('click', () => {
+  if (picked) return; picked = true;
+  document.querySelectorAll('#choices button').forEach((x) => { x.disabled = true; });
+  b.classList.add('picked'); b.disabled = false;
+  toast('답을 보냈어요!');
+}));
+</script>
 </body>
 </html>
