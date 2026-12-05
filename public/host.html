@@ -124,7 +124,17 @@ body[data-state="lobby"] #lobbyPanel{display:block}
 /* 게임 끝: 시상대 */
 #podium{display:none; height:520px; align-items:flex-end; justify-content:center; gap:16px; padding-bottom:0}
 body[data-state="end"] #podium{display:flex}
-body[data-state="end"] .cassette-wrap{display:none}
+body[data-state="end"] .cassette-wrap, body[data-state="reveal"] .cassette-wrap{display:none}
+
+/* 정답 공개: 조별 이번 점수·합계와 맞힌 사람 닉네임 */
+#revealPanel{display:none; height:330px; overflow:auto}
+body[data-state="reveal"] #revealPanel{display:block}
+#revealPanel h3{font-size:1.5rem; margin-bottom:8px}
+.rv-row{display:grid; grid-template-columns:90px 80px 110px 1fr; align-items:center; gap:8px; padding:5px 0; border-bottom:2px dotted #ccc; font-size:1.2rem}
+.rv-row.none{opacity:.5}
+.rv-row .gain{color:var(--blue)}
+.rv-row .names{display:flex; flex-wrap:wrap; gap:4px; font-size:1rem}
+.rv-row .names span{background:var(--yellow); border:2px solid var(--navy); border-radius:999px; padding:0 8px}
 .pod{width:210px; text-align:center}
 .pod .pn{font-size:1.8rem; line-height:1.2}
 .pod .ps{font-size:1.3rem; margin-bottom:6px}
@@ -285,6 +295,9 @@ body[data-state="lobby"] #choices, body[data-state="end"] #choices{display:none}
 
     <!-- 게임 끝: 1·2·3등 시상대 -->
     <div class="card" id="podium"></div>
+
+    <!-- 정답 공개: 조별 점수와 맞힌 사람 -->
+    <div class="card" id="revealPanel"></div>
 
     <!-- 대기 화면 -->
     <div class="card" id="lobbyPanel">
@@ -483,6 +496,7 @@ function render(){
   renderLobby();
   renderScores();
   renderPodium();
+  renderReveal();
   renderDrawerState();
   $('nav [data-act="music"]').textContent = music ? '♪ 멈춤' : '♪ 재생';
 
@@ -520,6 +534,39 @@ function renderScores(){
 }
 
 // 게임 끝: 1·2·3등 시상대 (2등 – 1등 – 3등 순서로 배치)
+// 정답 공개: 이번 문제를 맞힌 사람 닉네임과 조별 이번 점수·합계
+let revealKey = '';
+function renderReveal(){
+  if (status() !== 'reveal' || !Number.isInteger(live.answer)) return;
+  const nameOf = {}; players.forEach((p) => { nameOf[p.id] = p; });
+  const winners = answers.filter((a) => a.choice === live.answer && nameOf[a.uid]);   // 내보낸 참가자는 제외
+  const byTeam = {};
+  winners.forEach((a) => { const t = nameOf[a.uid].team; (byTeam[t] = byTeam[t] || []).push(nameOf[a.uid].name); });
+  const rows = teamList().map((t) => ({ t, names: byTeam[t] || [], total: teamScores[t] || 0 }))
+    .sort((a, b) => b.total - a.total);
+  const key = JSON.stringify([live.round, rows]);
+  if (key === revealKey) return;
+  revealKey = key;
+  const box = $('#revealPanel'); box.innerHTML = '';
+  const h = document.createElement('h3');
+  const right = Array.isArray(live.choices) ? live.choices[live.answer] : '';
+  h.textContent = '정답: ' + right + ' · 맞힌 사람 ' + winners.length + '명';
+  box.appendChild(h);
+  const small = rows.length > 8;
+  rows.forEach((r) => {
+    const row = document.createElement('div');
+    row.className = 'rv-row' + (r.names.length ? '' : ' none');
+    if (small) row.style.fontSize = '1rem';
+    const a = document.createElement('b'); a.textContent = r.t;
+    const g = document.createElement('span'); g.className = 'gain'; g.textContent = '+' + (r.names.length * POINTS);
+    const tot = document.createElement('span'); tot.textContent = '합계 ' + r.total;
+    const nm = document.createElement('div'); nm.className = 'names';
+    if (!r.names.length) { const s = document.createElement('i'); s.textContent = '맞힌 사람 없음'; nm.appendChild(s); }
+    r.names.forEach((n) => { const s = document.createElement('span'); s.textContent = n; nm.appendChild(s); });
+    row.append(a, g, tot, nm); box.appendChild(row);
+  });
+}
+
 let podiumKey = '';
 function renderPodium(){
   if (status() !== 'end') return;
