@@ -55,6 +55,10 @@ body[data-state="lobby"] #wait{display:flex}
 #choices button:active{transform:translate(2px,2px); box-shadow:2px 2px 0 #b9b6b0}
 #choices button:disabled{opacity:.55; cursor:default}
 #choices button.picked{outline:5px solid var(--yellow)}
+#choices button.correct{background:var(--yellow); opacity:1}
+#choices button.dim{opacity:.4}
+#choices .ct{flex:1}
+#choices .tag{flex:none; font-size:1rem; background:var(--navy); color:#fff; border-radius:999px; padding:4px 12px}
 .badge{flex:none; width:46px; height:46px; border-radius:50%; display:grid; place-items:center; color:#fff; font-size:1.5rem}
 .b1{background:var(--red)} .b2{background:var(--yellow); color:var(--navy)} .b3{background:var(--blue)} .b4{background:var(--navy)}
 
@@ -84,7 +88,7 @@ body[data-state="playing"] .reel{--spin:1s}
 @keyframes spin{to{transform:rotate(360deg)}}
 </style>
 </head>
-<body data-state="playing">
+<body data-state="lobby">
 <main>
 
 <!-- 머리글 -->
@@ -97,22 +101,15 @@ body[data-state="playing"] .reel{--spin:1s}
 <section id="join" class="card">
   <h2>참가하기</h2>
   <input type="text" placeholder="닉네임 (12자 이내)" maxlength="12" id="nick">
-  <div class="teams" id="teams">
-    <button type="button">1조</button>
-    <button type="button">2조</button>
-    <button type="button">3조</button>
-    <button type="button">4조</button>
-    <button type="button">5조</button>
-    <button type="button">6조</button>
-  </div>
+  <div class="teams" id="teams"></div>
   <button type="button" class="primary" id="joinBtn">참가하기</button>
 </section>
 
 <!-- 문제 카드 -->
 <section id="question" class="card">
   <div class="q-row">
-    <div>문제 <b>3</b> / 10</div>
-    <div>시대 <b>2000년대</b></div>
+    <div>문제 <b id="qNo">-</b> / <span id="qTotal">-</span></div>
+    <div>시대 <b id="qEra">-</b></div>
   </div>
   <div class="timer-frame">
     <div class="timer-text"><span>남은 시간</span><span><b id="sec">20</b>초</span></div>
@@ -141,10 +138,10 @@ body[data-state="playing"] .reel{--spin:1s}
 
 <!-- 보기 4개 -->
 <section id="choices">
-  <button type="button"><span class="badge b1">1</span>거짓말 · 빅뱅</button>
-  <button type="button"><span class="badge b2">2</span>Gee · 소녀시대</button>
-  <button type="button"><span class="badge b3">3</span>Nobody · 원더걸스</button>
-  <button type="button"><span class="badge b4">4</span>Shock · 비스트</button>
+  <button type="button" disabled><span class="badge b1">1</span><span class="ct">…</span></button>
+  <button type="button" disabled><span class="badge b2">2</span><span class="ct">…</span></button>
+  <button type="button" disabled><span class="badge b3">3</span><span class="ct">…</span></button>
+  <button type="button" disabled><span class="badge b4">4</span><span class="ct">…</span></button>
 </section>
 
 <p class="host-link"><button type="button" id="hostLogin">진행자이신가요? Google로 진행자 로그인</button></p>
@@ -155,8 +152,8 @@ body[data-state="playing"] .reel{--spin:1s}
 <footer>
   <div><small>내 조</small><b id="fTeam">-</b></div>
   <div><small>이름</small><b id="fName">-</b></div>
-  <div><small>내 점수</small><b>200</b></div>
-  <div><small>우리 조 점수</small><b>600</b></div>
+  <div><small>내 점수</small><b id="fScore">-</b></div>
+  <div><small>우리 조 점수</small><b id="fTeamScore">-</b></div>
 </footer>
 
 <div id="toast" role="status" aria-live="polite"></div>
@@ -164,7 +161,7 @@ body[data-state="playing"] .reel{--spin:1s}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInAnonymously, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
-import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCHdzkhasdGXqerjtnkjgGp2Pkzp8MooeM",
@@ -178,13 +175,21 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-// 가짜 동작 (디자인 확인용): 서버 연결 없음
-const TOTAL = 20, $ = (s) => document.querySelector(s);
-let start = Date.now(), picked = false;
+const $ = (s) => document.querySelector(s);
+const choiceBtns = [...document.querySelectorAll('#choices button')];
+const DEFAULT_TEAMS = ['1조', '2조', '3조', '4조', '5조', '6조'];
+
+let live = null;          // games/live
+let me = null;            // players/{내 UID} (참가 전이면 null)
+let uid = null;
+let team = null;          // 참가 화면에서 고른 조
+let editing = false;      // 닉네임 바꾸기 열림
+let unsubPlayer = null, unsubTeam = null, teamWatched = null;
+let revealToasted = null;
 
 function toast(msg){
   const t = $('#toast'); t.textContent = msg; t.classList.add('on');
-  clearTimeout(toast.id); toast.id = setTimeout(() => t.classList.remove('on'), 2000);
+  clearTimeout(toast.id); toast.id = setTimeout(() => t.classList.remove('on'), 2400);
 }
 // 화면을 다시 그려도 회전이 이어지도록 animation-delay를 현재 시각에 맞춤
 function syncAnimations(){
@@ -193,27 +198,8 @@ function syncAnimations(){
     if (d) el.style.animationDelay = -((Date.now() % d) / 1000) + 's';
   });
 }
-function tick(){
-  const rem = Math.max(0, TOTAL - (Date.now() - start) / 1000);
-  $('#sec').textContent = Math.ceil(rem);
-  $('#bar').style.width = (rem / TOTAL * 100) + '%';
-  if (rem === 0) document.querySelectorAll('#choices button').forEach((b) => b.disabled = true);
-}
-setInterval(tick, 200); tick(); syncAnimations();
 
-document.querySelectorAll('#choices button').forEach((b) => b.addEventListener('click', () => {
-  if (picked) return; picked = true;
-  document.querySelectorAll('#choices button').forEach((x) => { x.disabled = true; });
-  b.classList.add('picked'); b.disabled = false;
-  toast('답을 보냈어요!');
-}));
-
-// ---------- 로그인 ----------
-const PROFILE_KEY = 'mq_profile';
-let team = null;
-const loadProfile = () => { try { return JSON.parse(localStorage.getItem(PROFILE_KEY)); } catch { return null; } };
-
-function authError(e, kind){
+function errorMessage(e, kind){
   const c = (e && e.code) || '';
   if (c === 'auth/operation-not-allowed')
     return kind === 'anon' ? '익명 로그인이 꺼져 있어요. Firebase 콘솔 → Authentication → 로그인 방법에서 "익명"을 켜 주세요.'
@@ -221,31 +207,135 @@ function authError(e, kind){
   if (c === 'auth/unauthorized-domain') return '이 주소가 Firebase에 승인되지 않았어요. Authentication → 설정 → 승인된 도메인에 추가해 주세요.';
   if (c === 'auth/popup-blocked') return '팝업이 막혔어요. 팝업을 허용하고 다시 눌러 주세요.';
   if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') return '로그인 창을 닫았어요.';
-  if (c === 'auth/network-request-failed') return '인터넷 연결을 확인해 주세요.';
-  if (c === 'auth/too-many-requests') return '잠시 후 다시 시도해 주세요.';
-  if (c === 'permission-denied') return '권한이 없어요. Firestore 보안 규칙을 확인해 주세요.';
+  if (c === 'auth/network-request-failed' || c === 'unavailable') return '인터넷 연결을 확인해 주세요.';
+  if (c === 'permission-denied') return '지금은 할 수 없어요. (게임 상태나 규칙에 맞지 않아요)';
   return '실패했어요: ' + (c || (e && e.message) || '알 수 없는 오류');
 }
 
-// 조 선택
-document.querySelectorAll('#teams button').forEach((b, i) => b.addEventListener('click', () => {
-  team = (i + 1) + '조';
-  document.querySelectorAll('#teams button').forEach((x) => x.classList.toggle('on', x === b));
-}));
-
-function showJoined(p){
-  $('#fName').textContent = p ? p.name : '-';
-  $('#fTeam').textContent = p ? p.team : '-';
-  $('#join').hidden = !!p;
-  $('#rename').hidden = !p;
+// ---------- 게임 상태 ----------
+const status = () => (live && live.status) || 'lobby';
+const teamList = () => (live && Array.isArray(live.teams) && live.teams.length ? live.teams : DEFAULT_TEAMS);
+const canChangeTeam = () => !live || ['lobby', 'end'].includes(live.status);
+const ansKey = (round) => 'mq_ans_' + uid + '_' + round;
+const myAnswer = () => {
+  if (!live || !uid || live.round === undefined) return null;
+  const v = sessionStorage.getItem(ansKey(live.round));
+  return v === null ? null : Number(v);
+};
+function remainingSeconds(){
+  if (status() !== 'playing') return null;
+  const dur = Number(live.duration) || 20;
+  const start = live.startedAt && live.startedAt.toMillis ? live.startedAt.toMillis() : Date.now();
+  return Math.max(0, Math.ceil((start + dur * 1000 - Date.now()) / 1000));
 }
 
-// 같은 휴대폰으로 다시 열면 익명 로그인 세션과 저장된 정보로 이어짐
+let lastState = null;
+function renderGame(){
+  const st = status();
+  const mine = myAnswer();
+  const rem = remainingSeconds();
+  const dur = (live && Number(live.duration)) || 20;
+  const joined = !!me;
+  const canAnswer = st === 'playing' && joined && mine === null && rem > 0;
+
+  document.body.dataset.state = st;
+  if (st !== lastState) { lastState = st; syncAnimations(); }
+
+  const hasQ = live && live.qNo !== undefined && !['lobby', 'end'].includes(st);
+  $('#qNo').textContent = hasQ ? live.qNo : '-';
+  $('#qTotal').textContent = hasQ && live.total ? live.total : '-';
+  $('#qEra').textContent = hasQ && live.era ? live.era : '-';
+  $('#sec').textContent = st === 'playing' ? rem : (st === 'closed' || st === 'reveal') ? 0 : '-';
+  $('#bar').style.width = (st === 'playing' ? rem / dur * 100 : (st === 'closed' || st === 'reveal') ? 0 : 100) + '%';
+
+  const choices = live && Array.isArray(live.choices) ? live.choices : [];
+  const showChoices = choices.length === 4 && !['lobby', 'end'].includes(st);
+  const answer = st === 'reveal' && Number.isInteger(live.answer) ? live.answer : null;
+  const pts = (live && Number(live.pointsPerQuestion)) || 100;
+
+  choiceBtns.forEach((btn, i) => {
+    btn.querySelector('.ct').textContent = showChoices ? choices[i] : '…';
+    btn.disabled = !canAnswer;
+    btn.classList.toggle('picked', mine === i);
+    btn.classList.toggle('correct', answer === i);
+    btn.classList.toggle('dim', answer !== null && answer !== i && mine !== i);
+    btn.querySelector('.tag')?.remove();
+    let label = '';
+    if (answer === i) label = mine === i ? '정답! +' + pts + '점' : '정답';
+    else if (mine === i) label = '내 선택';
+    if (label) {
+      const s = document.createElement('span');
+      s.className = 'tag'; s.textContent = label;
+      btn.appendChild(s);
+    }
+  });
+
+  if (answer !== null && revealToasted !== live.round) {
+    revealToasted = live.round;
+    if (mine !== null) toast(mine === answer ? '정답! +' + pts + '점' : '아쉬워요, 다음 문제에서 만회해요!');
+  }
+}
+
+// ---------- 참가 / 닉네임 바꾸기 ----------
+function renderTeams(){
+  const box = $('#teams');
+  const list = teamList();
+  const locked = !!me && !canChangeTeam();
+  if (box.dataset.list !== list.join('|')) {
+    box.dataset.list = list.join('|');
+    box.innerHTML = '';
+    list.forEach((t) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = t;
+      b.addEventListener('click', () => { team = t; renderTeams(); });
+      box.appendChild(b);
+    });
+  }
+  [...box.children].forEach((b) => {
+    b.classList.toggle('on', b.textContent === team);
+    b.disabled = locked;
+  });
+}
+
+function renderMe(){
+  $('#fName').textContent = me ? me.name : '-';
+  $('#fTeam').textContent = me ? me.team : '-';
+  $('#fScore').textContent = me ? (me.score ?? 0) : '-';
+  $('#join').hidden = !!me && !editing;
+  $('#rename').hidden = !me;
+  $('#joinBtn').textContent = me ? '변경하기' : '참가하기';
+  if (me && !team) team = me.team;
+  renderTeams();
+  watchTeamScore(me ? me.team : null);
+  renderGame();
+}
+
+function watchTeamScore(t){
+  if (t === teamWatched) return;
+  teamWatched = t;
+  if (unsubTeam) { unsubTeam(); unsubTeam = null; }
+  $('#fTeamScore').textContent = t ? 0 : '-';
+  if (!t) return;
+  unsubTeam = onSnapshot(doc(db, 'teams', t),
+    (s) => { $('#fTeamScore').textContent = s.exists() ? (s.data().score ?? 0) : 0; },
+    (e) => toast(errorMessage(e)));
+}
+
+// 게임 상태 실시간 듣기
+onSnapshot(doc(db, 'games', 'live'),
+  (snap) => { live = snap.exists() ? snap.data() : null; renderTeams(); renderGame(); },
+  (e) => toast(errorMessage(e)));
+setInterval(() => { if (status() === 'playing') renderGame(); }, 250);
+
+// 로그인 상태에 따라 내 참가 정보 듣기 (같은 휴대폰이면 익명 UID가 유지돼 그대로 이어짐)
 onAuthStateChanged(auth, (user) => {
-  const p = loadProfile();
-  const ok = !!(user && user.isAnonymous && p);
-  showJoined(ok ? p : null);
-  if (!ok && p) $('#nick').value = p.name;
+  if (unsubPlayer) { unsubPlayer(); unsubPlayer = null; }
+  uid = user && user.isAnonymous ? user.uid : null;
+  me = null;
+  if (!uid) { renderMe(); return; }
+  unsubPlayer = onSnapshot(doc(db, 'players', uid),
+    (s) => { me = s.exists() ? s.data() : null; if (!me) editing = false; renderMe(); },
+    (e) => toast(errorMessage(e)));
 });
 
 $('#joinBtn').addEventListener('click', async () => {
@@ -255,24 +345,52 @@ $('#joinBtn').addEventListener('click', async () => {
   if (!team) return toast('조를 골라 주세요.');
   const btn = $('#joinBtn'); btn.disabled = true;
   try {
-    if (!auth.currentUser) await signInAnonymously(auth);
-    localStorage.setItem(PROFILE_KEY, JSON.stringify({ name, team }));
-    showJoined({ name, team });
-    toast('참가했어요!');
+    const user = auth.currentUser && auth.currentUser.isAnonymous ? auth.currentUser : (await signInAnonymously(auth)).user;
+    const ref = doc(db, 'players', user.uid);
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      const upd = { name };
+      if (team !== snap.data().team) {
+        if (canChangeTeam()) upd.team = team;
+        else toast('게임이 시작된 뒤에는 조를 바꿀 수 없어요. 닉네임만 바꿨어요.');
+      }
+      await updateDoc(ref, upd);
+    } else {
+      await setDoc(ref, { name, team, score: 0, joinedAt: serverTimestamp() });
+    }
+    editing = false;
+    renderMe();
   } catch (e) {
-    toast(authError(e, 'anon'));
+    toast(errorMessage(e, 'anon'));
   } finally { btn.disabled = false; }
 });
 
 $('#rename').addEventListener('click', () => {
-  const p = loadProfile();
-  if (p) $('#nick').value = p.name;
-  $('#join').hidden = false;
-  $('#joinBtn').textContent = '변경하기';
+  editing = true;
+  if (me) { $('#nick').value = me.name; team = me.team; }
+  renderMe();
   $('#nick').focus();
+  if (!canChangeTeam()) toast('게임 중에는 닉네임만 바꿀 수 있어요.');
 });
 
-// 진행자 로그인: Google → admins에 내 UID가 있으면 host.html
+// ---------- 답하기 ----------
+choiceBtns.forEach((btn, i) => btn.addEventListener('click', async () => {
+  if (btn.disabled || status() !== 'playing' || !me || myAnswer() !== null) return;
+  const round = live.round;
+  sessionStorage.setItem(ansKey(round), String(i));    // 바로 잠그고, 새로고침해도 기억
+  renderGame();
+  try {
+    await setDoc(doc(db, 'answers', round + '_' + uid),
+      { uid, round, choice: i, team: me.team, at: serverTimestamp() });
+    toast('답을 보냈어요!');
+  } catch (e) {
+    sessionStorage.removeItem(ansKey(round));
+    renderGame();
+    toast(errorMessage(e));
+  }
+}));
+
+// ---------- 진행자 로그인: Google → admins에 내 UID가 있으면 host.html ----------
 $('#hostLogin').addEventListener('click', async () => {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
@@ -283,10 +401,12 @@ $('#hostLogin').addEventListener('click', async () => {
     await signOut(auth);
     toast('관리자로 등록된 계정이 아니에요.');
   } catch (e) {
-    toast(authError(e, 'google'));
+    toast(errorMessage(e, 'google'));
     if (auth.currentUser && !auth.currentUser.isAnonymous) signOut(auth).catch(() => {});
   }
 });
+
+renderMe();
 </script>
 </body>
 </html>

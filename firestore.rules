@@ -1,5 +1,4 @@
 rules_version = '2';
-// 보안 규칙 "사본" (초안). Firebase 콘솔에 실제 적용된 규칙과 다를 수 있으니 확인 후 맞춰 주세요.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -8,47 +7,72 @@ service cloud.firestore {
       return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
     function live() { return get(/databases/$(database)/documents/games/live).data; }
+    // 조 목록은 진행자가 games/live.teams에 정해요 (없으면 1조~6조)
+    function teamOk(t) {
+      return (!exists(/databases/$(database)/documents/games/live) && t in ['1조', '2조', '3조', '4조', '5조', '6조'])
+        || (exists(/databases/$(database)/documents/games/live)
+            && t in live().get('teams', ['1조', '2조', '3조', '4조', '5조', '6조']));
+    }
+    function nameOk(n) { return n is string && n.size() > 0 && n.size() <= 20; }
 
-    // 진행자 목록: 본인 문서만 읽기, 쓰기는 콘솔에서만
+    // 관리자 명단: 앱에서는 아무도 못 바꿔요 (콘솔에서만 등록)
     match /admins/{uid} {
-      allow get: if signedIn() && request.auth.uid == uid;
+      allow read: if signedIn() && request.auth.uid == uid;
       allow write: if false;
     }
 
-    // 지금 문제 상태: 모두 읽기(정답은 '정답 공개' 때만 들어감), 진행자만 쓰기
-    match /games/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
+    // 문제와 정답: 관리자만 읽고 써요 (참가자 휴대폰은 정답을 볼 수 없어요)
+    match /questions/{id} {
+      allow read, write: if isAdmin();
+    }
 
-    // 문제와 정답: 진행자만 (참가자는 정답을 미리 볼 수 없음)
-    match /questions/{id} { allow read, write: if isAdmin(); }
+    // 지금 게임 상태: 누구나 보기, 관리자만 바꾸기 (정답은 '정답 공개' 때만 여기에 써요)
+    match /games/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
 
-    // 조별 점수: 모두 읽기, 진행자만 쓰기
-    match /teams/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
+    // 조별 점수: 누구나 보기, 관리자만 바꾸기
+    match /teams/{team} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
 
-    // 참가자: 본인 문서만. 점수는 참가자가 못 바꿈
+    // 참가자: QR로 들어온 사람(익명 로그인)이 자기 UID로만 참가, 점수는 0으로 시작
+    // 본인은 닉네임은 언제든, 조는 게임 시작 전(lobby)·끝난 뒤(end)에만 바꿀 수 있어요. 점수는 관리자만
     match /players/{uid} {
-      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow read: if true;
       allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'team', 'photoURL', 'score', 'joinedAt'])
+        && nameOk(request.resource.data.name)
+        && teamOk(request.resource.data.team)
         && request.resource.data.score == 0
-        && request.resource.data.name is string
-        && request.resource.data.name.size() > 0
-        && request.resource.data.name.size() <= 12;
+        && request.resource.data.joinedAt == request.time;
       allow update: if isAdmin()
         || (signedIn() && request.auth.uid == uid
-            && request.resource.data.score == resource.data.score
-            && request.resource.data.name.size() > 0
-            && request.resource.data.name.size() <= 12);
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'team'])
+            && nameOk(request.resource.data.name)
+            && teamOk(request.resource.data.team)
+            && (request.resource.data.team == resource.data.team
+                || !exists(/databases/$(database)/documents/games/live)
+                || live().status in ['lobby', 'end']));
       allow delete: if isAdmin();
     }
 
-    // 답: 문제당 한 번만(문서 ID = 라운드_uid, 수정 불가), 진행 중일 때만, 본인 것만
+    // 답: 지금 진행 중인 문제에, 한 사람이 한 번만, 0~3 중 하나만
     match /answers/{id} {
       allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
       allow create: if signedIn()
+        && live().status == 'playing'
+        && id == string(live().round) + '_' + request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'round', 'choice', 'team', 'at'])
         && request.resource.data.uid == request.auth.uid
-        && id == string(request.resource.data.round) + "_" + request.auth.uid
-        && live().status == "playing"
-        && live().round == request.resource.data.round
-        && request.resource.data.choice in [0, 1, 2, 3];
+        && request.resource.data.round == live().round
+        && request.resource.data.choice is int
+        && request.resource.data.choice >= 0 && request.resource.data.choice <= 3
+        && exists(/databases/$(database)/documents/players/$(request.auth.uid))
+        && request.resource.data.team == get(/databases/$(database)/documents/players/$(request.auth.uid)).data.team
+        && request.resource.data.at == request.time;
       allow update: if false;
       allow delete: if isAdmin();
     }
