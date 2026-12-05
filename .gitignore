@@ -1,1 +1,19 @@
+# Firebase 로컬 캐시
 .firebase/
+firebase-debug.log*
+firestore-debug.log
+ui-debug.log
+
+# 비밀 정보 (절대 올리지 않기)
+.env
+.env.*
+*.pem
+*service-account*.json
+serviceAccount*.json
+
+# 의존성 / OS / 에디터
+node_modules/
+.DS_Store
+Thumbs.db
+.vscode/
+.claude/settings.local.json

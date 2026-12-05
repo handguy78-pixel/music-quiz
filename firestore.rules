@@ -1,0 +1,36 @@
+rules_version = '2';
+// 보안 규칙 "사본" (초안). Firebase 콘솔에 실제 적용된 규칙과 다를 수 있으니 확인 후 맞춰 주세요.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // 관리자 목록: 본인 문서만 읽기 가능, 쓰기는 콘솔에서만
+    match /admins/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // 진행 상태 / 문제 / 팀: 로그인한 참가자는 읽기, 관리자만 쓰기
+    match /games/{id}     { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /questions/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /teams/{id}     { allow read: if signedIn(); allow write: if signedIn(); }
+
+    // 참가자: 본인 문서만 생성/수정, 관리자는 전체
+    match /players/{uid} {
+      allow read: if signedIn();
+      allow create, update: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // 답안: 본인 것만 작성, 관리자는 전체
+    match /answers/{id} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && request.resource.data.uid == request.auth.uid || isAdmin();
+      allow delete: if isAdmin();
+    }
+  }
+}
