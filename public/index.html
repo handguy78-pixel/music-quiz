@@ -58,6 +58,9 @@ body[data-state="lobby"] #wait{display:flex}
 .badge{flex:none; width:46px; height:46px; border-radius:50%; display:grid; place-items:center; color:#fff; font-size:1.5rem}
 .b1{background:var(--red)} .b2{background:var(--yellow); color:var(--navy)} .b3{background:var(--blue)} .b4{background:var(--navy)}
 
+.host-link{text-align:center; margin:18px 0 8px}
+.host-link button{background:none; border:0; font-size:.95rem; color:var(--frame); text-decoration:underline; padding:8px}
+
 /* 아래 고정 띠 */
 footer{
   position:fixed; left:0; right:0; bottom:0; z-index:5; background:#fff;
@@ -144,19 +147,37 @@ body[data-state="playing"] .reel{--spin:1s}
   <button type="button"><span class="badge b4">4</span>Shock · 비스트</button>
 </section>
 
+<p class="host-link"><button type="button" id="hostLogin">진행자이신가요? Google로 진행자 로그인</button></p>
+
 </main>
 
 <!-- 아래 고정 띠 -->
 <footer>
-  <div><small>내 조</small><b>2조</b></div>
-  <div><small>이름</small><b>가짜닉네임</b></div>
+  <div><small>내 조</small><b id="fTeam">-</b></div>
+  <div><small>이름</small><b id="fName">-</b></div>
   <div><small>내 점수</small><b>200</b></div>
   <div><small>우리 조 점수</small><b>600</b></div>
 </footer>
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInAnonymously, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCHdzkhasdGXqerjtnkjgGp2Pkzp8MooeM",
+  authDomain: "music-quiz-c81fd.firebaseapp.com",
+  projectId: "music-quiz-c81fd",
+  storageBucket: "music-quiz-c81fd.firebasestorage.app",
+  messagingSenderId: "776145519576",
+  appId: "1:776145519576:web:216cc59e5b40556a39e8ad"
+};
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
 // 가짜 동작 (디자인 확인용): 서버 연결 없음
 const TOTAL = 20, $ = (s) => document.querySelector(s);
 let start = Date.now(), picked = false;
@@ -180,17 +201,92 @@ function tick(){
 }
 setInterval(tick, 200); tick(); syncAnimations();
 
-document.querySelectorAll('#teams button').forEach((b) => b.addEventListener('click', () => {
-  document.querySelectorAll('#teams button').forEach((x) => x.classList.toggle('on', x === b));
-}));
-$('#joinBtn').addEventListener('click', () => toast('참가했어요! (가짜)'));
-$('#rename').addEventListener('click', () => toast('닉네임 바꾸기 (가짜)'));
 document.querySelectorAll('#choices button').forEach((b) => b.addEventListener('click', () => {
   if (picked) return; picked = true;
   document.querySelectorAll('#choices button').forEach((x) => { x.disabled = true; });
   b.classList.add('picked'); b.disabled = false;
   toast('답을 보냈어요!');
 }));
+
+// ---------- 로그인 ----------
+const PROFILE_KEY = 'mq_profile';
+let team = null;
+const loadProfile = () => { try { return JSON.parse(localStorage.getItem(PROFILE_KEY)); } catch { return null; } };
+
+function authError(e, kind){
+  const c = (e && e.code) || '';
+  if (c === 'auth/operation-not-allowed')
+    return kind === 'anon' ? '익명 로그인이 꺼져 있어요. Firebase 콘솔 → Authentication → 로그인 방법에서 "익명"을 켜 주세요.'
+                           : 'Google 로그인이 꺼져 있어요. Firebase 콘솔 → Authentication → 로그인 방법에서 "Google"을 켜 주세요.';
+  if (c === 'auth/unauthorized-domain') return '이 주소가 Firebase에 승인되지 않았어요. Authentication → 설정 → 승인된 도메인에 추가해 주세요.';
+  if (c === 'auth/popup-blocked') return '팝업이 막혔어요. 팝업을 허용하고 다시 눌러 주세요.';
+  if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') return '로그인 창을 닫았어요.';
+  if (c === 'auth/network-request-failed') return '인터넷 연결을 확인해 주세요.';
+  if (c === 'auth/too-many-requests') return '잠시 후 다시 시도해 주세요.';
+  if (c === 'permission-denied') return '권한이 없어요. Firestore 보안 규칙을 확인해 주세요.';
+  return '실패했어요: ' + (c || (e && e.message) || '알 수 없는 오류');
+}
+
+// 조 선택
+document.querySelectorAll('#teams button').forEach((b, i) => b.addEventListener('click', () => {
+  team = (i + 1) + '조';
+  document.querySelectorAll('#teams button').forEach((x) => x.classList.toggle('on', x === b));
+}));
+
+function showJoined(p){
+  $('#fName').textContent = p ? p.name : '-';
+  $('#fTeam').textContent = p ? p.team : '-';
+  $('#join').hidden = !!p;
+  $('#rename').hidden = !p;
+}
+
+// 같은 휴대폰으로 다시 열면 익명 로그인 세션과 저장된 정보로 이어짐
+onAuthStateChanged(auth, (user) => {
+  const p = loadProfile();
+  const ok = !!(user && user.isAnonymous && p);
+  showJoined(ok ? p : null);
+  if (!ok && p) $('#nick').value = p.name;
+});
+
+$('#joinBtn').addEventListener('click', async () => {
+  const name = $('#nick').value.trim();
+  if (!name) return toast('닉네임을 적어 주세요.');
+  if (name.length > 12) return toast('닉네임은 12자 이내로 적어 주세요.');
+  if (!team) return toast('조를 골라 주세요.');
+  const btn = $('#joinBtn'); btn.disabled = true;
+  try {
+    if (!auth.currentUser) await signInAnonymously(auth);
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({ name, team }));
+    showJoined({ name, team });
+    toast('참가했어요!');
+  } catch (e) {
+    toast(authError(e, 'anon'));
+  } finally { btn.disabled = false; }
+});
+
+$('#rename').addEventListener('click', () => {
+  const p = loadProfile();
+  if (p) $('#nick').value = p.name;
+  $('#join').hidden = false;
+  $('#joinBtn').textContent = '변경하기';
+  $('#nick').focus();
+});
+
+// 진행자 로그인: Google → admins에 내 UID가 있으면 host.html
+$('#hostLogin').addEventListener('click', async () => {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  try {
+    const cred = await signInWithPopup(auth, provider);
+    const snap = await getDoc(doc(db, 'admins', cred.user.uid));
+    if (snap.exists()) { location.href = 'host.html'; return; }
+    await signOut(auth);
+    toast('관리자로 등록된 계정이 아니에요.');
+  } catch (e) {
+    toast(authError(e, 'google'));
+    if (auth.currentUser && !auth.currentUser.isAnonymous) signOut(auth).catch(() => {});
+  }
+});
 </script>
 </body>
 </html>
