@@ -68,8 +68,15 @@ body.fast .tape{--flow:1s}
 .score h3{font-size:1.2rem; margin-bottom:4px}
 .score ul{list-style:none; margin:0; padding:0; font-size:1.25rem}
 .score li{display:flex; justify-content:space-between; padding:2px 0; border-bottom:2px dotted #ccc}
-.qr{display:grid; place-items:center; text-align:center}
-.qr div{width:140px; height:140px; border:3px dashed var(--frame); display:grid; place-items:center; color:var(--frame)}
+.qr{display:grid; place-items:center; text-align:center; gap:6px}
+#qrBox{width:120px; height:120px}
+#qrBox svg{display:block; width:100%; height:100%}
+.qr-cap{font-size:.95rem}
+/* 대기 화면에서는 시간 칸을 숨기고 QR을 크게 */
+body[data-state="lobby"] #timeFrame{display:none}
+body[data-state="lobby"] #qrBox{width:230px; height:230px}
+body[data-state="lobby"] .qr-cap{font-size:1.25rem}
+aside .score{flex:1 1 auto; min-height:0; overflow:auto}
 
 /* 맨 아래 진행 버튼 줄 */
 nav{
@@ -112,7 +119,43 @@ body[data-state="reveal"] .choice .cnt{display:block}
 #lobbyPanel h3{font-size:1.1rem; margin-bottom:6px}
 .chips{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px}
 .chips span{background:var(--paper); border:2px solid var(--navy); border-radius:999px; padding:2px 10px; font-size:1.05rem}
-body[data-state="lobby"] #lobbyPanel, body[data-state="end"] #lobbyPanel{display:block}
+body[data-state="lobby"] #lobbyPanel{display:block}
+
+/* 게임 끝: 시상대 */
+#podium{display:none; height:520px; align-items:flex-end; justify-content:center; gap:16px; padding-bottom:0}
+body[data-state="end"] #podium{display:flex}
+body[data-state="end"] .cassette-wrap{display:none}
+.pod{width:210px; text-align:center}
+.pod .pn{font-size:1.8rem; line-height:1.2}
+.pod .ps{font-size:1.3rem; margin-bottom:6px}
+.pod .block{display:grid; place-items:center; border-radius:14px 14px 0 0; font-size:3.2rem; color:#fff; border:4px solid var(--navy); border-bottom:0}
+.pod.r1 .block{height:270px; background:var(--yellow); color:var(--navy)}
+.pod.r2 .block{height:200px; background:var(--frame)}
+.pod.r3 .block{height:150px; background:var(--red)}
+
+/* 댄스 보너스 */
+#dancePick{display:none; position:absolute; inset:0; z-index:9; background:#0006; align-items:center; justify-content:center}
+#dancePick.on{display:flex}
+#dancePick .card{width:560px; text-align:center}
+#dancePick h3{font-size:1.6rem; margin-bottom:12px}
+#dancePick .btns{display:flex; flex-wrap:wrap; gap:10px; justify-content:center}
+#dancePick button{font-family:inherit; font-size:1.5rem; color:var(--navy); background:#fff; border:4px solid var(--navy); border-radius:14px; padding:10px 22px; cursor:pointer; box-shadow:3px 3px 0 var(--navy)}
+#dancePick button.cancel{font-size:1rem; margin-top:14px; border-width:3px}
+#banner{
+  display:none; position:absolute; left:50%; top:46%; z-index:10; transform:translate(-50%,-50%);
+  background:var(--yellow); color:var(--navy); border:6px solid var(--navy); border-radius:24px; box-shadow:8px 8px 0 var(--navy);
+  padding:26px 52px; font-size:4rem; white-space:nowrap;
+}
+#banner.on{display:block; animation:pop .4s ease-out}
+@keyframes pop{from{transform:translate(-50%,-50%) scale(.4); opacity:0} to{transform:translate(-50%,-50%) scale(1); opacity:1}}
+
+/* 전체 화면 버튼 */
+#fsBtn{
+  position:absolute; top:6px; right:8px; z-index:7; font-family:inherit; font-size:1rem; color:var(--navy);
+  background:#fff; border:3px solid var(--navy); border-radius:10px; padding:2px 10px; cursor:pointer; opacity:.7
+}
+body:not([data-auth="in"]) #fsBtn{display:none}
+html{overflow:hidden}
 body[data-state="lobby"] #choices, body[data-state="end"] #choices{display:none}
 
 /* 서랍: 문제·음악 설정 */
@@ -240,6 +283,9 @@ body[data-state="lobby"] #choices, body[data-state="end"] #choices{display:none}
       <div class="choice"><span class="badge b4">4</span><span class="ct">…</span><span class="cnt"></span></div>
     </div>
 
+    <!-- 게임 끝: 1·2·3등 시상대 -->
+    <div class="card" id="podium"></div>
+
     <!-- 대기 화면 -->
     <div class="card" id="lobbyPanel">
       <h3 id="lobbyTitle">조별 참가 인원</h3>
@@ -251,7 +297,7 @@ body[data-state="lobby"] #choices, body[data-state="end"] #choices{display:none}
 
   <!-- 오른쪽: 정보 영역 -->
   <aside>
-    <section class="frame">
+    <section class="frame" id="timeFrame">
       <h3>남은 시간</h3>
       <div class="big-time"><span id="sec">20</span><small>초</small></div>
       <div class="bar"><i id="bar"></i></div>
@@ -264,7 +310,8 @@ body[data-state="lobby"] #choices, body[data-state="end"] #choices{display:none}
     </section>
 
     <section class="card qr">
-      <div>참가 QR<br>자리</div>
+      <div id="qrBox" aria-label="참가 QR 코드"></div>
+      <div class="qr-cap">카메라로 찍고 닉네임만 정하면 끝!</div>
     </section>
   </aside>
 </div>
@@ -275,11 +322,21 @@ body[data-state="lobby"] #choices, body[data-state="end"] #choices{display:none}
   <button type="button" data-act="start" class="start">문제 시작</button>
   <button type="button" data-act="close">마감</button>
   <button type="button" data-act="reveal" class="reveal">정답 공개</button>
-  <button type="button" data-act="music">음악 재생</button>
+  <button type="button" data-act="music">♪ 재생</button>
   <button type="button" data-act="dance">댄스 보너스</button>
   <button type="button" data-act="end">게임 끝</button>
   <button type="button" data-act="settings">문제·음악 설정</button>
 </nav>
+
+<button type="button" id="fsBtn" title="전체 화면 (F 키)">⛶ 전체 화면 (F)</button>
+<div id="banner" role="status"></div>
+<div id="dancePick">
+  <div class="card">
+    <h3>어느 조에 댄스 보너스 +100?</h3>
+    <div class="btns" id="dancePickBtns"></div>
+    <button type="button" class="cancel" id="danceCancel">취소</button>
+  </div>
+</div>
 
 <!-- ⚙ 문제·음악 서랍 -->
 <div class="drawer" id="drawer">
@@ -291,7 +348,7 @@ body[data-state="lobby"] #choices, body[data-state="end"] #choices{display:none}
   <div class="row"><button type="button" id="qSave">저장</button><span class="hint" id="qCount"></span></div>
 
   <h3>음악 (이 PC에서만 재생)</h3>
-  <div class="hint">파일 이름 순서대로 1번 문제, 2번 문제…에 재생돼요.</div>
+  <div class="hint">음악 파일 고르기: 파일 이름 순서대로 1번 문제, 2번 문제…에 이어져요. 어디에도 업로드하지 않아요.</div>
   <div class="row"><input type="file" id="musicFiles" accept="audio/*" multiple><span class="hint" id="musicCount"></span></div>
 
   <h3>조 개수</h3>
@@ -310,6 +367,7 @@ body[data-state="lobby"] #choices, body[data-state="end"] #choices{display:none}
 
 <div id="toast" role="status" aria-live="polite"></div>
 
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
@@ -419,7 +477,9 @@ function render(){
 
   renderLobby();
   renderScores();
+  renderPodium();
   renderDrawerState();
+  $('nav [data-act="music"]').textContent = music ? '♪ 멈춤' : '♪ 재생';
 
   // 20초가 지나면 자동 마감
   if (st === 'playing' && rem === 0 && !busy && closeFailedRound !== live.round) {
@@ -452,6 +512,34 @@ function renderScores(){
     const b = document.createElement('span'); b.textContent = s;
     li.append(a, b); ul.appendChild(li);
   });
+}
+
+// 게임 끝: 1·2·3등 시상대 (2등 – 1등 – 3등 순서로 배치)
+let podiumKey = '';
+function renderPodium(){
+  if (status() !== 'end') return;
+  const ranked = teamList().map((t) => ({ t, s: teamScores[t] || 0 })).sort((a, b) => b.s - a.s).slice(0, 3);
+  const key = JSON.stringify(ranked);
+  if (key === podiumKey) return;
+  podiumKey = key;
+  const box = $('#podium'); box.innerHTML = '';
+  [1, 0, 2].forEach((i) => {
+    const r = ranked[i]; if (!r) return;
+    const col = document.createElement('div'); col.className = 'pod r' + (i + 1);
+    const n = document.createElement('div'); n.className = 'pn'; n.textContent = r.t;
+    const s = document.createElement('div'); s.className = 'ps'; s.textContent = r.s + '점';
+    const b = document.createElement('div'); b.className = 'block'; b.textContent = (i + 1) + '등';
+    col.append(n, s, b); box.appendChild(col);
+  });
+}
+
+// 참가 QR: 이 페이지와 같은 주소의 참가자 화면(index.html)
+function renderQr(){
+  const url = new URL('./', location.href).href;
+  try {
+    const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+    $('#qrBox').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  } catch { $('#qrBox').textContent = 'QR을 만들지 못했어요'; }
 }
 
 function renderDrawerState(){
@@ -575,7 +663,15 @@ const acts = {
     if (!playMusic(idx)) toast('음악 파일이 없어요. ⚙ 서랍에서 이 PC의 음악 파일을 골라 주세요.');
   },
 
-  dance: () => toast('댄스 보너스는 다음 단계에서 만들어요.'),
+  dance: () => {
+    const box = $('#dancePickBtns'); box.innerHTML = '';
+    teamList().forEach((t) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = t;
+      b.addEventListener('click', () => { $('#dancePick').classList.remove('on'); danceBonus(t); });
+      box.appendChild(b);
+    });
+    $('#dancePick').classList.add('on');
+  },
 
   end: () => run(async () => {
     if (!confirm('게임을 끝낼까요?')) return;
@@ -585,6 +681,21 @@ const acts = {
 
   settings: () => $('#drawer').classList.toggle('on')
 };
+// 댄스 보너스: 조 점수 +100 (teams)과 알림(games/live.bonus)을 한 번에 저장
+function danceBonus(t){
+  return run(async () => {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'teams', t), { score: increment(POINTS) }, { merge: true });
+    batch.update(liveRef, { bonus: { team: t, points: POINTS, n: Date.now() } });
+    await batch.commit();
+    const bn = $('#banner');
+    bn.textContent = t + ' 댄스 보너스 +' + POINTS + '!';
+    bn.classList.remove('on'); void bn.offsetWidth; bn.classList.add('on');
+    clearTimeout(danceBonus.id); danceBonus.id = setTimeout(() => bn.classList.remove('on'), 2500);
+  });
+}
+$('#danceCancel').addEventListener('click', () => $('#dancePick').classList.remove('on'));
+
 document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => acts[b.dataset.act]()));
 $('#drawerClose').addEventListener('click', () => $('#drawer').classList.remove('on'));
 
@@ -694,6 +805,28 @@ function stopListening(){
   if (unsubAnswers) { unsubAnswers(); unsubAnswers = null; answersRound = null; }
   live = null; players = []; answers = []; questions = []; teamScores = {};
 }
+
+// ---------- 전체 화면 (버튼, F 키) + 창 크기에 맞춰 1280×720 화면 늘리기 ----------
+function fit(){
+  const s = Math.min(innerWidth / 1280, innerHeight / 720);
+  const b = document.body;
+  b.style.transformOrigin = '0 0';
+  b.style.transform = s === 1 ? '' : 'scale(' + s + ')';
+  b.style.marginLeft = Math.max(0, (innerWidth - 1280 * s) / 2) + 'px';
+  b.style.marginTop = Math.max(0, (innerHeight - 720 * s) / 2) + 'px';
+}
+addEventListener('resize', fit); fit();
+function toggleFullscreen(){
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen().catch(() => toast('전체 화면을 켤 수 없어요.'));
+}
+$('#fsBtn').addEventListener('click', toggleFullscreen);
+addEventListener('keydown', (e) => {
+  if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey
+      && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && document.body.dataset.auth === 'in') toggleFullscreen();
+});
+
+renderQr();
 
 // ---------- 관리자 판정 + Google 로그인 ----------
 async function checkAdmin(user){

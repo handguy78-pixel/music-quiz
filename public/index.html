@@ -62,6 +62,15 @@ body[data-state="lobby"] #wait{display:flex}
 .badge{flex:none; width:46px; height:46px; border-radius:50%; display:grid; place-items:center; color:#fff; font-size:1.5rem}
 .b1{background:var(--red)} .b2{background:var(--yellow); color:var(--navy)} .b3{background:var(--blue)} .b4{background:var(--navy)}
 
+/* 게임 끝: 최종 순위 */
+body[data-state="end"] #choices{display:none}
+#final h2{font-size:1.4rem; margin-bottom:8px}
+#finalList{list-style:none; margin:0; padding:0; font-size:1.3rem}
+#finalList li{display:flex; align-items:center; gap:10px; padding:8px 4px; border-bottom:2px dotted #ccc}
+#finalList li:last-child{border-bottom:0}
+#finalList .rk{flex:none; width:2.6ch; text-align:center}
+#finalList .tn{flex:1}
+#finalList li.mine{background:var(--yellow); border-radius:10px}
 .host-link{text-align:center; margin:18px 0 8px}
 .host-link button{background:none; border:0; font-size:.95rem; color:var(--frame); text-decoration:underline; padding:8px}
 
@@ -136,6 +145,12 @@ body[data-state="playing"] .reel{--spin:1s}
   </div>
 </section>
 
+<!-- 게임 끝: 조별 최종 순위 -->
+<section id="final" class="card" hidden>
+  <h2>🏆 최종 순위</h2>
+  <ol id="finalList"></ol>
+</section>
+
 <!-- 보기 4개 -->
 <section id="choices">
   <button type="button" disabled><span class="badge b1">1</span><span class="ct">…</span></button>
@@ -161,7 +176,7 @@ body[data-state="playing"] .reel{--spin:1s}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInAnonymously, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, collection, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCHdzkhasdGXqerjtnkjgGp2Pkzp8MooeM",
@@ -327,9 +342,40 @@ function watchTeamScore(t){
     (e) => toast(errorMessage(e)));
 }
 
+// ---------- 게임 끝: 조별 최종 순위 ----------
+let allTeams = {}, unsubAllTeams = null;
+function renderFinal(){
+  const show = status() === 'end';
+  $('#final').hidden = !show;
+  if (show && !unsubAllTeams) {
+    unsubAllTeams = onSnapshot(collection(db, 'teams'),
+      (s) => { allTeams = {}; s.docs.forEach((d) => { allTeams[d.id] = d.data().score || 0; }); renderFinal(); },
+      (e) => toast(errorMessage(e)));
+  }
+  if (!show) return;
+  const list = teamList().map((t) => ({ t, s: allTeams[t] || 0 })).sort((a, b) => b.s - a.s);
+  const ol = $('#finalList'); ol.innerHTML = '';
+  list.forEach(({ t, s }, i) => {
+    const li = document.createElement('li');
+    if (me && me.team === t) li.className = 'mine';
+    const rk = document.createElement('span'); rk.className = 'rk'; rk.textContent = i < 3 ? ['🥇', '🥈', '🥉'][i] : (i + 1);
+    const tn = document.createElement('span'); tn.className = 'tn'; tn.textContent = t + (me && me.team === t ? ' (우리 조)' : '');
+    const sc = document.createElement('b'); sc.textContent = s + '점';
+    li.append(rk, tn, sc); ol.appendChild(li);
+  });
+}
+
+// 댄스 보너스 알림 (처음 불러올 때는 띄우지 않음)
+let lastBonus = undefined;
+function checkBonus(){
+  const n = live && live.bonus ? live.bonus.n : null;
+  if (lastBonus !== undefined && n && n !== lastBonus) toast(live.bonus.team + ' 댄스 보너스 +' + live.bonus.points + '!');
+  lastBonus = n;
+}
+
 // 게임 상태 실시간 듣기
 onSnapshot(doc(db, 'games', 'live'),
-  (snap) => { live = snap.exists() ? snap.data() : null; renderMe(); },
+  (snap) => { live = snap.exists() ? snap.data() : null; checkBonus(); renderMe(); renderFinal(); },
   (e) => toast(errorMessage(e)));
 setInterval(() => { if (status() === 'playing') renderGame(); }, 250);
 
